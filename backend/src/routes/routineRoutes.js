@@ -48,7 +48,7 @@ router.put("/checklist", auth, async (req, res) => {
     // Atomic latest-wins upsert: a write whose seq is older than the stored
     // one (slow/out-of-order request) must never roll back newer ticks.
     let doc = await DailyChecklist.findOneAndUpdate(
-      { user: req.user.id, date, seq: { $lte: seq } },
+      { user: req.user.id, date, $or: [{ seq: { $lte: seq } }, { seq: { $exists: false } }] },
       { $set: { checked, waterGlasses, completed, seq } },
       { new: true }
     );
