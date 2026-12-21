@@ -221,7 +221,7 @@ function checklistSteps(routine){
 }
 function localDateStr(d=new Date()){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 
-function ChecklistCard({steps,checklist,onToggle,onWater,compact}){
+function ChecklistCard({steps,checklist,onToggle,onWater,compact,saveState}){
   const checked=checklist?.checked||[], water=checklist?.waterGlasses||0;
   const done=steps.filter(s=>checked.includes(s.id)).length;
   const pct=steps.length?Math.round(done/steps.length*100):0;
@@ -240,6 +240,7 @@ function ChecklistCard({steps,checklist,onToggle,onWater,compact}){
     <div className="flex items-center justify-between gap-3 flex-wrap">
       <h3 className="font-bold text-lg">🔥 Today's Routine</h3>
       <span className="ck-streak">🔥 {checklist?.streak||0}-day streak</span>
+      {saveState&&<span className="ck-saved">{saveState==="saving"?"Saving…":"Saved ✓"}</span>}
     </div>
     <div className="flex items-center gap-4 mt-3">
       <ScoreRing value={pct} size={compact?76:92}/>
@@ -255,9 +256,9 @@ function ChecklistCard({steps,checklist,onToggle,onWater,compact}){
         <b>💧 Water Intake</b><span className="ck-streak">{water>=8?"Goal complete 🎉":"Goal 8 glasses"}</span>
       </div>
       <div className="flex items-center gap-4 mt-2">
-        <button className="ck-water-btn" aria-label="Remove a glass" onClick={()=>onWater(water-1)}>−</button>
+        <button className="ck-water-btn" aria-label="Remove a glass" onClick={()=>onWater(-1)}>−</button>
         <b className="text-2xl">{water}<span className="text-base opacity-50"> / 8</span></b>
-        <button className="ck-water-btn" aria-label="Add a glass" onClick={()=>onWater(water+1)}>+</button>
+        <button className="ck-water-btn" aria-label="Add a glass" onClick={()=>onWater(1)}>+</button>
         <div className="ck-bar flex-1"><i style={{width:Math.min(100,water/8*100)+"%"}}/></div>
       </div>
       <p className="text-sm opacity-65 mt-2">{water>=8?"8 glasses done — hydration goal complete.":(8-water)+" more glass"+(8-water>1?"es":"")+" to hit today's hydration goal."}</p>
@@ -306,6 +307,17 @@ export default function App() {
   const [faq, setFaq] = useState(0);
   const [checkout, setCheckout] = useState(null);
   const [checklist, setChecklist] = useState(null);
+  const [ckSaveState, setCkSaveState] = useState("");
+  // Checklist single source of truth: ckRef always holds the newest local
+  // state; every edit bumps ckSeq. Server responses are only merged when
+  // they answer the latest seq, so a slow/stale response can never
+  // un-tick a box or drop a water glass (the old race).
+  const ckRef = useRef(null);
+  const ckSeqRef = useRef(0);
+  const ckDirtyRef = useRef(false);
+  const ckTimerRef = useRef(null);
+  const ckInFlightRef = useRef(false);
+  const loadedForRef = useRef(null);
   const isAdmin = user?.role === "admin";
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
@@ -320,10 +332,21 @@ export default function App() {
         api("/api/routine/checklist?date="+localDateStr()).catch(()=>null),
       ]);
       setLatest(l); setReports(r || []); setRoutine(rt); setDietLogs(d || []); setAppointments(a || []);
-      if(ck) setChecklist(ck); else { try{ setChecklist(JSON.parse(localStorage.getItem("glowtrack_checklist_"+localDateStr())||"null")); }catch(e){} }
+      // Never let a (re)fetch overwrite newer local edits that are still saving.
+      if(!ckDirtyRef.current && ckSeqRef.current===0){
+        const initial = ck || (()=>{ try{ return JSON.parse(localStorage.getItem("glowtrack_checklist_"+localDateStr())||"null"); }catch(e){ return null; } })();
+        if(initial){ ckRef.current=initial; setChecklist(initial); }
+      }
     } catch (e) { /* backend may be off; landing still works */ }
   }
-  useEffect(() => { if(user && user.role !== "admin") api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{}); loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {}); }, [user]);
+  useEffect(() => {
+    const uid = user?._id || user?.id || user?.email || null;
+    if(!uid){ loadedForRef.current=null; return; }
+    if(loadedForRef.current===uid) return; // same user object refresh must not refetch/overwrite
+    loadedForRef.current=uid;
+    if(user.role !== "admin") api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{});
+    loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {});
+  }, [user]);
   useEffect(() => { api(`/api/products?maxPrice=${maxPrice}`).then(setProducts).catch(() => setProducts([])); }, [maxPrice]);
   async function loadAdmin(silent) {
     if (!silent) setAdminLoading(true);
@@ -356,7 +379,7 @@ export default function App() {
   }
   function logout() {
     localStorage.removeItem("glowtrack_token"); localStorage.removeItem("glowtrack_user");
-    setUser(null); setAdmin(null); setView("home"); setMenuOpen(false);
+    setUser(null); setAdmin(null); setView("home"); setMenuOpen(false); ckRef.current=null; ckSeqRef.current=0; ckDirtyRef.current=false; setChecklist(null); loadedForRef.current=null;
   }
   function needLogin(next) {
     if (!user) { setView("login"); setMenuOpen(false); window.scrollTo({top:0}); ok("Please login first to use this feature."); return false; }
@@ -425,22 +448,63 @@ export default function App() {
   }
 
   const ckSteps = checklistSteps(routine);
-  async function saveChecklist(next){
-    setChecklist(next);
-    try{ localStorage.setItem("glowtrack_checklist_"+next.date, JSON.stringify(next)); }catch(e){}
-    try{
-      const saved = await api("/api/routine/checklist",{method:"PUT",body:{date:next.date,checked:next.checked,waterGlasses:next.waterGlasses,totalSteps:ckSteps.length}});
-      setChecklist(saved);
-      if(saved.completed && !next.completed) ok("All steps done — streak protected at "+saved.streak+" days. Glow secured. 🔥");
-      if(saved.streak!==undefined) setRoutine(r=>r?{...r,streak:saved.streak}:r);
-    }catch(e){ /* local fallback already saved above; UI keeps working offline */ }
+  function ckBase(){
+    const cur = ckRef.current;
+    return cur && cur.date===localDateStr() ? cur
+      : {date:localDateStr(),checked:[],waterGlasses:0,streak:routine?.streak||0,completed:false};
   }
-  function ckBase(){ return checklist && checklist.date===localDateStr() ? checklist : {date:localDateStr(),checked:[],waterGlasses:0,streak:routine?.streak||0,completed:false}; }
-  function toggleStep(id){ const b=ckBase(); const checked=b.checked.includes(id)?b.checked.filter(x=>x!==id):[...b.checked,id];
-    saveChecklist({...b,checked,completed:checked.length>=ckSteps.length}); }
-  function setWater(n){ const b=ckBase(); const w=Math.max(0,Math.min(12,n));
-    if(w===8&&b.waterGlasses!==8) ok("8 glasses done — hydration goal complete. 💧");
-    saveChecklist({...b,waterGlasses:w}); }
+  // Optimistic, instant UI from the ref (latest state, never a stale render
+  // closure); network save is debounced + serialized latest-wins below.
+  function updateChecklist(mutator){
+    const next = mutator(ckBase());
+    next.completed = ckSteps.length>0 && next.checked.length>=ckSteps.length;
+    ckRef.current = next;
+    ckSeqRef.current = Math.max(ckSeqRef.current + 1, Date.now());
+    ckDirtyRef.current = true;
+    setChecklist(next);
+    setCkSaveState("saving");
+    try{ localStorage.setItem("glowtrack_checklist_"+next.date, JSON.stringify(next)); }catch(e){}
+    clearTimeout(ckTimerRef.current);
+    ckTimerRef.current = setTimeout(flushChecklist, 400);
+  }
+  async function flushChecklist(){
+    if(ckInFlightRef.current) return; // one save at a time; newest state re-sent after
+    const snapshot = ckRef.current;
+    if(!snapshot || !ckDirtyRef.current) return;
+    const seq = ckSeqRef.current;
+    ckInFlightRef.current = true;
+    try{
+      const saved = await api("/api/routine/checklist",{method:"PUT",body:{date:snapshot.date,checked:snapshot.checked,waterGlasses:snapshot.waterGlasses,totalSteps:ckSteps.length,seq}});
+      if(seq===ckSeqRef.current){
+        // Response answers the latest edit: merge only server-owned fields
+        // (streak/completed). checked/waterGlasses stay exactly as tapped.
+        ckDirtyRef.current = false;
+        const merged = {...ckRef.current, streak:saved.streak, completed:saved.completed};
+        ckRef.current = merged; setChecklist(merged); setCkSaveState("saved");
+        if(saved.streak!==undefined) setRoutine(r=>r?{...r,streak:saved.streak}:r);
+        setTimeout(()=>setCkSaveState(s=>s==="saved"?"":s), 2000);
+      }
+      // else: user edited again while saving -> ignore this stale response
+      // completely; the finally-block re-sends the newest state.
+    }catch(e){
+      if(seq===ckSeqRef.current){ ckDirtyRef.current=false; setCkSaveState("saved"); /* local copy kept */ }
+    }finally{
+      ckInFlightRef.current = false;
+      if(ckDirtyRef.current) flushChecklist();
+    }
+  }
+  function toggleStep(id){
+    const wasComplete = ckBase().checked.length>=ckSteps.length && ckSteps.length>0;
+    updateChecklist(b=>({...b, checked:b.checked.includes(id)?b.checked.filter(x=>x!==id):[...b.checked,id]}));
+    if(!wasComplete && ckRef.current.checked.length>=ckSteps.length && ckSteps.length>0)
+      ok("All steps done — streak protected. Glow secured. 🔥");
+  }
+  function setWater(delta){
+    let reachedGoal=false;
+    updateChecklist(b=>{ const w=Math.max(0,Math.min(12,(b.waterGlasses||0)+delta));
+      reachedGoal = w===8 && b.waterGlasses!==8; return {...b, waterGlasses:w}; });
+    if(reachedGoal) ok("8 glasses done — hydration goal complete. 💧");
+  }
 
   async function sendChat(text) {
     const msg = (text || chatInput).trim();
@@ -680,7 +744,7 @@ export default function App() {
               <div className="card"><div className="text-sm text-slate-500">Routine Streak</div><div className="text-4xl font-extrabold">🔥 {checklist?.streak ?? routine?.streak ?? 0}</div><div className="text-sm">days</div></div>
               <div className="card"><div className="text-sm text-slate-500">Weather</div><div className="text-2xl font-extrabold">{weather ? `${weather.tempC}°C · UV ${weather.uvIndex}` : "—"}</div><div className="text-sm">{weather?.city}</div></div>
             </div>
-            <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater} compact/>
+            <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater} compact saveState={ckSaveState}/>
             {latest && <div className="card"><h3 className="font-bold text-lg mb-3">Latest report {latest.source === "sample" && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded-full">sample mode</span>}</h3>
               <div className="grid sm:grid-cols-2 gap-4">
                 <Bar label="Acne" value={latest.acne} color="bg-rose-500" /><Bar label="Dark spots" value={latest.darkSpots} color="bg-amber-500" />
@@ -747,7 +811,7 @@ export default function App() {
         {view === "routine" && user && !isAdmin && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Daily Skincare Routine</h2>
-            <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater}/>
+            <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater} saveState={ckSaveState}/>
             <h3 className="text-2xl font-extrabold pt-2">Routine Generator</h3>
             <div className="card grid sm:grid-cols-3 gap-4 items-end">
               <label className="text-sm font-semibold">Monthly budget: ₹{budget}

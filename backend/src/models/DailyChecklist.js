@@ -7,6 +7,7 @@ const dailyChecklistSchema = new mongoose.Schema(
     checked: [{ type: String }],
     waterGlasses: { type: Number, default: 0, min: 0, max: 12 },
     completed: { type: Boolean, default: false },
+    seq: { type: Number, default: 0 }, // client edit sequence; stale writes are ignored
   },
   { timestamps: true }
 );

@@ -363,3 +363,5 @@ h1,h2,h3,.serif,.hero-h1,.sec-h2{font-family:var(--font-head);letter-spacing:-.0
 .ck-water{margin-top:16px;padding-top:14px;border-top:1px dashed rgba(11,79,74,.25)}
 .ck-water-btn{width:40px;height:40px;flex:none;border-radius:50%;font-size:1.3rem;font-weight:900;color:#fff;background:linear-gradient(135deg,#0b6b5f,#15907f);box-shadow:0 8px 18px -8px rgba(11,79,74,.7);transition:transform .2s}
 .ck-water-btn:active{transform:scale(.92)}
+
+.ck-saved{font-size:.75rem;font-weight:700;opacity:.55}

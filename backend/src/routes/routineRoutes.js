@@ -17,6 +17,7 @@ function shape(doc, date, streak) {
     checked: doc?.checked || [],
     waterGlasses: doc?.waterGlasses || 0,
     completed: !!doc?.completed,
+    seq: doc?.seq || 0,
     streak,
   };
 }
@@ -40,13 +41,33 @@ router.put("/checklist", auth, async (req, res) => {
     const waterGlasses = Math.max(0, Math.min(12, Number(req.body.waterGlasses) || 0));
     const totalSteps = Math.max(0, Math.min(30, Number(req.body.totalSteps) || 0));
 
-    let doc = await DailyChecklist.findOne({ user: req.user.id, date });
-    if (!doc) doc = new DailyChecklist({ user: req.user.id, date });
-    const wasCompleted = doc.completed;
-    doc.checked = checked;
-    doc.waterGlasses = waterGlasses;
-    doc.completed = totalSteps > 0 && checked.length >= totalSteps;
-    await doc.save();
+    const seq = Math.max(0, Number(req.body.seq) || 0);
+    const completed = totalSteps > 0 && checked.length >= totalSteps;
+    const prev = await DailyChecklist.findOne({ user: req.user.id, date }).lean();
+    const wasCompleted = !!prev?.completed;
+    // Atomic latest-wins upsert: a write whose seq is older than the stored
+    // one (slow/out-of-order request) must never roll back newer ticks.
+    let doc = await DailyChecklist.findOneAndUpdate(
+      { user: req.user.id, date, seq: { $lte: seq } },
+      { $set: { checked, waterGlasses, completed, seq } },
+      { new: true }
+    );
+    if (!doc) {
+      // Either no doc yet (create it) or a newer seq is already stored
+      // (return it unchanged — this stale write is ignored).
+      try {
+        doc = await DailyChecklist.findOneAndUpdate(
+          { user: req.user.id, date },
+          { $setOnInsert: { checked, waterGlasses, completed, seq } },
+          { new: true, upsert: true }
+        );
+      } catch (e) {
+        doc = await DailyChecklist.findOne({ user: req.user.id, date });
+      }
+      if (doc && doc.seq > seq) {
+        return res.json(shape(doc, date, await streakOf(req.user.id)));
+      }
+    }
 
     // Completing all of today's steps protects/extends the streak (demo behaviour);
     // unticking a step afterwards gives the day back.
