@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"cd frontend && npm install && npm run build","framework":null,"functions":{"api/[...path].js":{"includeFiles":"backend/**","maxDuration":30}},"installCommand":"npm install","outputDirectory":"frontend/dist","rewrites":[{"destination":"/index.html","source":"/((?!api/).*)"}]}

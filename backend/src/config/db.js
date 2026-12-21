@@ -1,13 +1,33 @@
 const mongoose = require("mongoose");
 
+// Serverless-friendly: cache the connection promise on global so warm
+// Vercel function invocations reuse one MongoDB connection instead of
+// opening a new one per request.
+let cached = global.__glowtrackMongoose;
+if (!cached) cached = global.__glowtrackMongoose = { promise: null };
+
 async function connectDB() {
-  try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log("MongoDB connected:", mongoose.connection.name);
-  } catch (err) {
-    console.error("MongoDB connection failed:", err.message);
-    process.exit(1);
+  if (mongoose.connection.readyState === 1) return mongoose.connection;
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is not set. Add it in Vercel Project Settings > Environment Variables (or backend/.env locally).");
   }
+  if (!cached.promise) {
+    mongoose.set("bufferCommands", false);
+    cached.promise = mongoose
+      .connect(process.env.MONGO_URI, {
+        serverSelectionTimeoutMS: 8000,
+        maxPoolSize: 5,
+      })
+      .then((m) => {
+        console.log("MongoDB connected:", m.connection.name);
+        return m.connection;
+      })
+      .catch((err) => {
+        cached.promise = null; // allow retry on next request
+        throw err;
+      });
+  }
+  return cached.promise;
 }
 
 module.exports = connectDB;

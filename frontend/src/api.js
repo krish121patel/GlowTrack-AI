@@ -1,4 +1,8 @@
-const BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
+// Production (Vercel): frontend and API share one domain, so relative
+// "/api/..." paths just work — no VITE_API_URL needed.
+// Local dev: backend runs separately on :5000.
+const BASE =
+  import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 export async function api(path, { method = "GET", body, form } = {}) {
   const headers = {};

@@ -79,6 +79,42 @@ Frontend (`frontend/.env`):
 - `GET /api/admin/stats` (admin only)
 - `GET /api/health`
 
+## Deploy free (Vercel + MongoDB Atlas)
+
+One Vercel deployment serves everything: the React build as static files and
+the Express backend as a serverless function under `/api/*`
+(`api/[...path].js` + `vercel.json`). Same domain, so no CORS setup and no
+`VITE_API_URL` needed in production. Demo products and demo/admin users
+auto-seed into the database on the first API request.
+
+### 1. MongoDB Atlas (free M0)
+1. Create a free account at mongodb.com/atlas and a free **M0** cluster.
+2. Database Access → add a database user (username + password).
+3. Network Access → **Allow access from anywhere** (`0.0.0.0/0`) — required
+   because Vercel functions have dynamic IPs.
+4. Connect → Drivers → copy the connection string and add the database name:
+   `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/glowtrack?retryWrites=true&w=majority`
+
+### 2. Vercel (free Hobby)
+1. Sign up at vercel.com with GitHub.
+2. **Add New → Project → Import** `krish121patel/GlowTrack-AI`.
+   Keep Root Directory as `./` — `vercel.json` already sets the build command
+   and output directory.
+3. Before deploying, add Environment Variables:
+   - `MONGO_URI` — Atlas connection string from step 1 (required)
+   - `JWT_SECRET` — any long random string (required)
+   - `GEMINI_API_KEY` — optional; real AI analysis + chatbot
+   - `SEED_SECRET` — optional; protects `POST /api/seed`
+   - Do **not** set `VITE_API_URL` (same-domain `/api` is used automatically).
+4. Deploy. Every future push to `main` redeploys automatically.
+5. Verify: open `https://<your-app>.vercel.app/api/health` →
+   `{"ok":true,"db":"connected",...}`, then log in with the demo account.
+
+### Notes
+- First request after idle can take a few seconds (serverless cold start +
+  DB connect); after that it is fast.
+- Free tiers: Vercel Hobby + Atlas M0 (512 MB) are enough for this project.
+
 ## Screenshots
 _Add screenshots here after running locally (landing, dashboard, analysis, progress)._
 
