@@ -744,7 +744,6 @@ export default function App() {
               <div className="card"><div className="text-sm text-slate-500">Routine Streak</div><div className="text-4xl font-extrabold">🔥 {checklist?.streak ?? routine?.streak ?? 0}</div><div className="text-sm">days</div></div>
               <div className="card"><div className="text-sm text-slate-500">Weather</div><div className="text-2xl font-extrabold">{weather ? `${weather.tempC}°C · UV ${weather.uvIndex}` : "—"}</div><div className="text-sm">{weather?.city}</div></div>
             </div>
-            <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater} compact saveState={ckSaveState}/>
             {latest && <div className="card"><h3 className="font-bold text-lg mb-3">Latest report {latest.source === "sample" && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded-full">sample mode</span>}</h3>
               <div className="grid sm:grid-cols-2 gap-4">
                 <Bar label="Acne" value={latest.acne} color="bg-rose-500" /><Bar label="Dark spots" value={latest.darkSpots} color="bg-amber-500" />
