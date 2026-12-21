@@ -74,7 +74,7 @@ h1,h2,.serif{font-family:"Fraunces",Georgia,serif}
 .pulse-glow{animation:pulseGlow 2.4s ease-in-out infinite}
 
 /* travelling edge objects */
-.traveller{position:fixed;z-index:5;pointer-events:none;will-change:transform;opacity:.92}
+.traveller{position:fixed;z-index:0;pointer-events:none;will-change:transform;opacity:.8}
 @media(max-width:640px){.traveller{transform:scale(.55);opacity:.75}}
 
 /* scroll story */

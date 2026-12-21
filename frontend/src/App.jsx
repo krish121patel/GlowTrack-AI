@@ -53,9 +53,8 @@ function Bottle({small}){return(<div className="bottle" style={small?{transform:
 function Jar(){return <div className="jar flex items-end justify-center pb-3"><span className="text-[10px] font-black tracking-[.2em] text-[#5c4708]">GLOW CREAM</span></div>}
 function Travellers({y}){const vh=typeof window!=="undefined"?window.innerHeight:800;const prog=Math.min(1,y/Math.max(1,document.documentElement.scrollHeight-vh));
 return(<>
-<div className="traveller hidden sm:block" style={{right:14,top:90,transform:`translateY(${prog*(vh-260)}px) rotate(${y*.14}deg)`}}><div className="drop"/></div>
-<div className="traveller hidden md:block" style={{left:12,top:120,transform:`translateY(${prog*(vh-320)}px) rotate(${-y*.1}deg)`}}><div className="leaf"/></div>
-<div className="traveller" style={{right:22,bottom:26,transform:`translateY(${-prog*180}px) rotate(${y*.2}deg) scale(.8)`}}><div className="orb" style={{width:34,height:34}}/></div>
+<div className="traveller hidden lg:block" style={{right:10,top:110,transform:`translateY(${prog*(vh-300)}px) rotate(${y*.14}deg) scale(.8)`}}><div className="drop"/></div>
+<div className="traveller hidden lg:block" style={{left:8,top:140,transform:`translateY(${prog*(vh-340)}px) rotate(${-y*.1}deg) scale(.85)`}}><div className="leaf"/></div>
 <div className="fixed left-0 top-0 h-[3px] z-50" style={{width:(prog*100)+"%",background:"linear-gradient(90deg,#0f766e,#e7c65a)"}}/>
 </>)}
 function tiltProps(){return{onMouseMove:e=>{const r=e.currentTarget.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;e.currentTarget.style.transform=`perspective(800px) rotateY(${x*10}deg) rotateX(${-y*10}deg) translateY(-4px)`},onMouseLeave:e=>{e.currentTarget.style.transform=""}}}
@@ -72,12 +71,12 @@ function StoryScene({scrollY,onStart}){
     ["04 · Glow","Progress you can see","Weekly reports and before/after prove the glow."]];
   return(<div ref={ref} className="absolute inset-0 text-white overflow-hidden">
     <div className="absolute inset-0 opacity-30" style={{background:`radial-gradient(600px 340px at ${20+prog*60}% 30%,rgba(231,198,90,.55),transparent 65%)`}}/>
-    <div className="absolute left-[8%] bottom-10 preserve3d" style={{transform:`translateY(${(1-prog)*70}px) rotateY(${prog*300}deg) scale(${.85+prog*.3})`}}><Bottle/></div>
-    <div className="absolute right-[10%] top-12" style={{transform:`translateY(${prog*-60}px) rotate(${prog*160}deg)`}}><div className="drop"/></div>
-    <div className="absolute right-[22%] bottom-14" style={{transform:`translateY(${prog*-110}px) rotate(${-prog*120}deg)`}}><div className="leaf"/></div>
-    <div className="absolute left-[38%] top-10 orb" style={{width:52,height:52,transform:`translate(${prog*160}px,${prog*120}px)`}}/>
+    <div className="absolute left-[2%] md:left-[8%] bottom-8 preserve3d origin-bottom-left" style={{transform:`translateY(${(1-prog)*50}px) rotateY(${prog*300}deg) scale(${.55+prog*.25})`}}><Bottle/></div>
+    <div className="absolute right-[6%] top-8 scale-75 md:scale-100" style={{transform:`translateY(${prog*-60}px) rotate(${prog*160}deg)`}}><div className="drop"/></div>
+    <div className="absolute right-[38%] bottom-10 scale-75 md:scale-100 hidden sm:block" style={{transform:`translateY(${prog*-110}px) rotate(${-prog*120}deg)`}}><div className="leaf"/></div>
+    <div className="absolute left-[34%] top-8 orb hidden md:block" style={{width:44,height:44,transform:`translate(${prog*160}px,${prog*120}px)`}}/>
     {ch===0&&<div className="scanline"/>}
-    <div className="absolute right-5 md:right-14 top-1/2 -translate-y-1/2 w-[62%] md:w-[46%]">
+    <div className="absolute right-5 md:right-14 top-1/2 -translate-y-1/2 w-[64%] md:w-[46%]">
       {chapters.map(([k,t,d],i)=>(<div key={k} className="chapter absolute right-0 top-1/2 w-full" style={{opacity:ch===i?1:0,transform:`translateY(calc(-50% + ${ch===i?0:36}px))`,pointerEvents:ch===i?"auto":"none"}}>
         <p className="eyebrow !text-[#e7c65a]">{k}</p><h3 className="serif text-3xl md:text-5xl font-black mt-2 leading-tight">{t}</h3>
         <p className="opacity-80 mt-3">{d}</p>
@@ -94,8 +93,10 @@ export default function App() {
   const [dark, setDark] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [authForm, setAuthForm] = useState({ name: "", email: "demo@glowtrack.in", password: "demo1234", city: "Ahmedabad", budget: 1000 });
-  const [isRegister, setIsRegister] = useState(false);
+  const [authForm, setAuthForm] = useState({ name: "", email: "", password: "", city: "Ahmedabad", budget: 1000 });
+  const [showPw, setShowPw] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [latest, setLatest] = useState(null);
   const [reports, setReports] = useState([]);
   const [routine, setRoutine] = useState(null);
@@ -142,21 +143,26 @@ export default function App() {
 
   async function submitAuth(e) {
     e.preventDefault();
+    setAuthLoading(true);
+    const started = Date.now();
     try {
-      const data = await api(isRegister ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: authForm });
+      const data = await api(view === "signup" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: authForm });
       localStorage.setItem("glowtrack_token", data.token);
       localStorage.setItem("glowtrack_user", JSON.stringify(data.user));
+      const wait = Math.max(0, 1100 - (Date.now() - started));
+      await new Promise((r) => setTimeout(r, wait));
       setUser(data.user); setView("dashboard"); ok("Welcome, " + data.user.name);
-    } catch (err) { fail(err); }
+    } catch (err) { fail(err); } finally { setAuthLoading(false); }
   }
   function logout() {
     localStorage.removeItem("glowtrack_token"); localStorage.removeItem("glowtrack_user");
-    setUser(null); setView("home");
+    setUser(null); setView("home"); setMenuOpen(false);
   }
   function needLogin(next) {
-    if (!user) { setView("home"); ok("Please login first (demo account is pre-filled)."); return false; }
-    setView(next); return true;
+    if (!user) { setView("login"); ok("Please login first to use this feature."); return false; }
+    setView(next); setMenuOpen(false); return true;
   }
+  function go(v){ setView(v); setMenuOpen(false); window.scrollTo({top:0,behavior:"smooth"}); }
 
   async function runAnalysis() {
     if (!needLogin("analyze")) return;
@@ -202,18 +208,46 @@ export default function App() {
           <div className="ml-auto flex items-center gap-2">
             <button className="btn-ghost !px-3" onClick={() => setDark(!dark)}>{dark ? "☀️" : "🌙"}</button>
             {user ? <><span className="hidden sm:inline text-sm font-semibold">{user.name}</span>
-              <button className="btn-ghost" onClick={logout}>Logout</button></>
-              : <button className="btn" onClick={() => document.getElementById("auth")?.scrollIntoView({ behavior: "smooth" })}>Login</button>}
+              <button aria-label="Open menu" className="btn-ghost !px-3.5 !py-2.5 flex flex-col gap-[5px] items-center justify-center" onClick={() => setMenuOpen(true)}>
+                <span className="block w-5 h-[2.5px] rounded bg-current"/><span className="block w-5 h-[2.5px] rounded bg-current"/><span className="block w-5 h-[2.5px] rounded bg-current"/>
+              </button></>
+              : <><button className="btn-ghost" onClick={() => go("login")}>Login</button>
+              <button className="btn" onClick={() => go("signup")}>Sign up</button></>}
           </div>
         </div>
-        <nav className="max-w-6xl mx-auto px-4 pb-3 flex gap-2 overflow-x-auto">
-          {VIEWS.map(([key, label]) => (
-            <button key={key} onClick={() => (key === "home" ? setView("home") : needLogin(key))}
-              className={`pill ${view === key ? "pill-active" : ""}`}>{label}</button>
-          ))}
-        </nav>
+
       </header>
 
+      {user && menuOpen && (
+        <div className="fixed inset-0 z-[60]">
+          <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setMenuOpen(false)} />
+          <aside className="absolute right-0 top-0 h-full w-[300px] max-w-[85vw] p-5 overflow-y-auto shadow-2xl bubble-in" style={{background:"linear-gradient(170deg,#fff8ec,#f3e8cf)"}}>
+            <div className="flex items-center justify-between">
+              <div><div className="font-black text-lg text-[#17332f]">{user.name}</div><div className="text-xs text-slate-500">{user.email}</div></div>
+              <button aria-label="Close menu" className="btn-ghost !px-3" onClick={() => setMenuOpen(false)}>✕</button>
+            </div>
+            <nav className="mt-6 space-y-2">
+              {VIEWS.filter(([k]) => k !== "admin" || user.role === "admin").map(([key, label]) => (
+                <button key={key} onClick={() => go(key)} className={`w-full text-left px-4 py-3 rounded-2xl font-bold transition ${view === key ? "text-white shadow-lg" : "bg-white/70 text-[#17332f] hover:translate-x-1"}`} style={view === key ? {background:"linear-gradient(135deg,#0f766e,#0b4f4a)"} : undefined}>{label}</button>
+              ))}
+              <button onClick={logout} className="w-full text-left px-4 py-3 rounded-2xl font-bold bg-red-50 text-red-700">Logout</button>
+            </nav>
+          </aside>
+        </div>
+      )}
+      {authLoading && (
+        <div className="fixed inset-0 z-[70] grid place-items-center" style={{background:"linear-gradient(160deg,rgba(6,43,40,.96),rgba(11,79,74,.94))"}}>
+          <div className="text-center text-white px-6">
+            <div className="relative mx-auto w-28 h-28 grid place-items-center">
+              <div className="absolute inset-0 rounded-full border-4 border-white/15 border-t-[#e7c65a] spin-slow" style={{animationDuration:"1.1s"}}/>
+              <div className="drop floaty" style={{width:40,height:52}}/>
+            </div>
+            <div className="serif text-3xl font-black mt-6">Preparing your glow…</div>
+            <p className="opacity-75 mt-2 text-sm">Loading your account, score and routine</p>
+            <div className="flex gap-2 justify-center mt-5">{[0,1,2].map(i=>(<span key={i} className="w-2.5 h-2.5 rounded-full bg-[#e7c65a] meshdot" style={{position:"static",animationDelay:(i*0.2)+"s"}}/>))}</div>
+          </div>
+        </div>
+      )}
       {error && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-red-100 text-red-800 rounded-xl px-4 py-3 font-medium">{error} — is the backend running on port 5000?</div></div>}
       {notice && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-teal-100 text-teal-900 rounded-xl px-4 py-3 font-medium">{notice}</div></div>}
 
@@ -236,21 +270,26 @@ export default function App() {
                 </div>
                 <p className="text-xs opacity-55 mt-5">Cosmetic guidance only — not a medical diagnosis. Severe skin issues: see a dermatologist.</p>
               </div>
-              <div className="relative h-[480px] preserve3d">
-                <div className="absolute left-1/2 top-8 preserve3d" style={{transform:`translateX(-70%) translateY(${scrollY*0.12+mouse.y*-18}px) rotateY(${mouse.x*34+scrollY*0.05}deg) rotateX(${mouse.y*-14}deg)`}}>
-                  <div className="floaty"><Bottle/></div>
+              <div>
+                <div className="relative h-[360px] md:h-[420px] preserve3d overflow-visible">
+                  <div className="absolute left-1/2 top-2 preserve3d" style={{transform:`translateX(-50%) translateY(${scrollY*0.08+mouse.y*-12}px) rotateY(${mouse.x*26+scrollY*0.04}deg) rotateX(${mouse.y*-10}deg)`}}>
+                    <div className="floaty"><Bottle/></div>
+                  </div>
+                  <div className="absolute right-1 md:right-6 bottom-4 scale-90 md:scale-100" style={{transform:`translateY(${scrollY*-0.08+mouse.y*10}px) rotate(${scrollY*0.03}deg)`}}><Jar/></div>
+                  <div className="absolute left-2 md:left-8 top-10 scale-90" style={{transform:`translateY(${scrollY*0.12}px) rotate(${scrollY*0.12}deg)`}}><div className="drop"/></div>
+                  <div className="absolute right-3 md:right-10 top-4 scale-90" style={{transform:`translateY(${scrollY*-0.07}px) rotate(${-scrollY*0.1}deg)`}}><div className="leaf"/></div>
+                  <div className="absolute left-4 md:left-12 bottom-8 orb" style={{width:38,height:38,transform:`translateY(${scrollY*-0.1}px)`}}/>
                 </div>
-                <div className="absolute right-0 bottom-16" style={{transform:`translateY(${scrollY*-0.14+mouse.y*14}px) rotate(${scrollY*0.04}deg)`}}><Jar/></div>
-                <div className="absolute left-2 top-6" style={{transform:`translateY(${scrollY*0.2}px) rotate(${scrollY*0.15}deg)`}}><div className="drop"/></div>
-                <div className="absolute right-6 top-2" style={{transform:`translateY(${scrollY*-0.1}px) rotate(${-scrollY*0.12}deg)`}}><div className="leaf"/></div>
-                <div className="absolute left-8 bottom-24 orb" style={{width:46,height:46,transform:`translateY(${scrollY*-0.18}px)`}}/>
-                <div className="card absolute right-0 top-16 w-60 tilt" {...tiltProps()} style={{transform:`translateY(${scrollY*-0.08}px)`}}>
-                  <div className="flex items-center gap-3"><ScoreRing value={78} size={92}/>
-                  <div><div className="text-xs font-bold opacity-60">SKIN HEALTH</div><div className="font-black">Combination</div><div className="text-xs text-teal-700 dark:text-teal-300 font-bold">▲ +6 this week</div></div></div>
-                  <div className="space-y-2 mt-3"><Bar label="Hydration" value={72}/><Bar label="Oiliness" value={55} color="bg-amber-500"/><Bar label="Acne" value={22} color="bg-rose-500"/></div>
-                </div>
-                <div className="card absolute left-0 bottom-0 w-56 tilt" {...tiltProps()}>
-                  <b>☀️ UV Index 7 — High</b><p className="text-sm opacity-65 mt-1">SPF 50 today, reapply every 3 hours. Ahmedabad · 34°C</p>
+                <div className="grid sm:grid-cols-2 gap-4 relative z-10">
+                  <div className="card tilt" {...tiltProps()}>
+                    <div className="flex items-center gap-3"><ScoreRing value={78} size={88}/>
+                    <div><div className="text-xs font-bold opacity-60">SKIN HEALTH</div><div className="font-black">Combination</div><div className="text-xs text-teal-700 dark:text-teal-300 font-bold">▲ +6 this week</div></div></div>
+                    <div className="space-y-2 mt-3"><Bar label="Hydration" value={72}/><Bar label="Oiliness" value={55} color="bg-amber-500"/><Bar label="Acne" value={22} color="bg-rose-500"/></div>
+                  </div>
+                  <div className="card tilt" {...tiltProps()}>
+                    <b>☀️ UV Index 7 — High</b><p className="text-sm opacity-65 mt-1">SPF 50 today, reapply every 3 hours. Ahmedabad · 34°C</p>
+                    <p className="text-sm opacity-65 mt-3">Your routine, streak and weekly progress — all in one place after login.</p>
+                  </div>
                 </div>
               </div>
             </section>
@@ -322,7 +361,7 @@ export default function App() {
                   {hot&&<div className="text-xs font-black tracking-widest text-[#e7c65a]">MOST LOVED</div>}
                   <div className="font-black text-lg mt-1">{n}</div><div className="serif text-5xl font-black my-2">{pr}</div>
                   <p className="text-sm opacity-75">{d}</p>
-                  <button className={hot?"btn btn-gold mt-5":"btn mt-5"} onClick={()=>document.getElementById("auth")?.scrollIntoView({behavior:"smooth"})}>Start {n}</button>
+                  <button className={hot?"btn btn-gold mt-5":"btn mt-5"} onClick={()=>go("signup")}>Start {n}</button>
                 </div></Reveal>))}
               </div>
             </section>
@@ -340,37 +379,50 @@ export default function App() {
               </div>
             </section>
 
-            <section id="auth" className="mt-16 grid md:grid-cols-2 rounded-[36px] overflow-hidden shadow-2xl">
-              <div className="relative p-10 text-white overflow-hidden" style={{background:"linear-gradient(160deg,#0b4f4a,#062b28)"}}>
-                <div className="absolute -right-8 -bottom-10 opacity-90" style={{transform:`rotate(${scrollY*0.03}deg) translateY(${scrollY*-0.03}px)`}}><Bottle small/></div>
-                <p className="eyebrow !text-[#e7c65a]">Welcome back</p>
-                <h2 className="serif text-4xl font-black mt-2">Your glow<br/><span className="italic text-[#e7c65a]">is waiting.</span></h2>
-                <p className="opacity-80 mt-3 max-w-xs">Login to see your score, routine streak and weekly progress.</p>
-                <div className="mt-8"><ScoreRing value={78} size={110}/></div>
-              </div>
-              <div className="card !rounded-none">
-              <h2 className="text-2xl font-black serif">{isRegister ? "Create account" : "Login"}</h2>
-              <p className="text-sm opacity-60 mt-1">Demo: demo@glowtrack.in / demo1234</p>
-              <form onSubmit={submitAuth} className="space-y-3 mt-4">
-                {isRegister && <input className="input" placeholder="Full name" value={authForm.name} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} required />}
-                <input className="input" type="email" placeholder="Email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} required />
-                <input className="input" type="password" placeholder="Password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} required />
-                {isRegister && <div className="grid grid-cols-2 gap-3">
-                  <input className="input" placeholder="City" value={authForm.city} onChange={(e) => setAuthForm({ ...authForm, city: e.target.value })} />
-                  <input className="input" type="number" placeholder="Monthly budget ₹" value={authForm.budget} onChange={(e) => setAuthForm({ ...authForm, budget: Number(e.target.value) })} />
-                </div>}
-                <button className="btn btn-gold w-full !py-3.5 text-base">{isRegister ? "Register" : "Login →"}</button>
-              </form>
-              <button className="text-teal-700 dark:text-[#e7c65a] font-bold text-sm mt-3" onClick={() => setIsRegister(!isRegister)}>
-                {isRegister ? "Already have an account? Login" : "New here? Create account"}
-              </button>
+            <section className="mt-16 rounded-[36px] p-10 text-center text-white relative overflow-hidden" style={{background:"linear-gradient(160deg,#0b4f4a,#062b28)"}}>
+              <h2 className="serif text-4xl font-black">Ready to know your skin?</h2>
+              <p className="opacity-80 mt-3 max-w-xl mx-auto">Create your free account to unlock AI analysis, your budget routine, ingredient checks and weekly progress tracking.</p>
+              <div className="flex flex-wrap gap-3 justify-center mt-7">
+                <button className="btn btn-gold !px-7 !py-3.5" onClick={() => go("signup")}>Create free account</button>
+                <button className="btn-ghost !px-7 !py-3.5 !text-white" onClick={() => go("login")}>Login</button>
               </div>
             </section>
           </div>
         )}
 
 
-        {view === "dashboard" && (
+        {(view === "login" || view === "signup") && !user && (
+          <div className="max-w-md mx-auto pt-4 md:pt-10">
+            <div className="text-center mb-6">
+              <div className="flex justify-center"><div className="floaty" style={{transform:"scale(.55)",height:150}}><Bottle/></div></div>
+              <h2 className="serif text-4xl font-black mt-2">{view === "signup" ? "Create your account" : "Welcome back"}</h2>
+              <p className="opacity-65 mt-2">{view === "signup" ? "Start tracking your glow in one minute." : "Login to see your score, routine and progress."}</p>
+            </div>
+            <div className="card !p-7">
+              <form onSubmit={submitAuth} className="space-y-3">
+                {view === "signup" && <input className="input" placeholder="Full name" value={authForm.name} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} required />}
+                <input className="input" type="email" placeholder="Email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} required />
+                <div className="relative">
+                  <input className="input !pr-12" type={showPw ? "text" : "password"} placeholder="Password" value={authForm.password} onChange={(e) => setAuthForm({ ...authForm, password: e.target.value })} required />
+                  <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(!showPw)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center rounded-full hover:bg-teal-700/10 text-lg">{showPw ? "🙈" : "👁️"}</button>
+                </div>
+                {view === "signup" && <div className="grid grid-cols-2 gap-3">
+                  <input className="input" placeholder="City" value={authForm.city} onChange={(e) => setAuthForm({ ...authForm, city: e.target.value })} />
+                  <input className="input" type="number" placeholder="Monthly budget ₹" value={authForm.budget} onChange={(e) => setAuthForm({ ...authForm, budget: Number(e.target.value) })} />
+                </div>}
+                <button className="btn btn-gold w-full !py-3.5 text-base" disabled={authLoading}>{authLoading ? "Please wait…" : view === "signup" ? "Create account" : "Login →"}</button>
+              </form>
+              {view === "login" && <button className="w-full text-center text-sm font-bold opacity-70 mt-4" onClick={() => setAuthForm({ ...authForm, email: "demo@glowtrack.in", password: "demo1234" })}>Use demo account</button>}
+              <button className="text-teal-700 dark:text-[#e7c65a] font-bold text-sm mt-3 w-full text-center" onClick={() => go(view === "signup" ? "login" : "signup")}>
+                {view === "signup" ? "Already have an account? Login" : "New here? Create account"}
+              </button>
+            </div>
+            <button className="w-full text-center text-sm font-bold opacity-60 mt-5" onClick={() => go("home")}>← Back to home</button>
+          </div>
+        )}
+
+        {view === "dashboard" && user && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Namaste, {user?.name} 👋</h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -392,7 +444,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "analyze" && (
+        {view === "analyze" && user && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card">
               <h2 className="text-2xl font-extrabold">AI Skin Analysis</h2>
@@ -423,7 +475,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "progress" && (
+        {view === "progress" && user && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Progress Tracker</h2>
             <div className="card"><h3 className="font-bold mb-2">Skin score over time</h3>
@@ -442,7 +494,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "routine" && (
+        {view === "routine" && user && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Routine Generator</h2>
             <div className="card grid sm:grid-cols-3 gap-4 items-end">
@@ -476,7 +528,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "ingredients" && (
+        {view === "ingredients" && user && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card"><h2 className="text-2xl font-extrabold">Ingredient Checker</h2>
               <input className="input mt-4" value={ing.productName} onChange={(e) => setIng({ ...ing, productName: e.target.value })} placeholder="Product name" />
@@ -496,7 +548,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "diet" && (
+        {view === "diet" && user && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card"><h2 className="text-2xl font-extrabold">Diet & Lifestyle Log</h2>
               <div className="space-y-4 mt-4">
@@ -521,7 +573,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "weather" && (
+        {view === "weather" && user && (
           <div className="card max-w-xl mx-auto text-center">
             <div className="text-6xl">☀️</div>
             <h2 className="text-3xl font-extrabold mt-2">{weather?.city || "Ahmedabad"} — {weather?.tempC}°C</h2>
@@ -536,7 +588,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "doctors" && (
+        {view === "doctors" && user && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Dermatologists near you</h2>
             <div className="grid sm:grid-cols-2 gap-4">
@@ -566,7 +618,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "chat" && (
+        {view === "chat" && user && (
           <div className="card max-w-2xl mx-auto">
             <div className="flex items-center gap-3"><h2 className="text-2xl font-extrabold">AI Skin Chatbot</h2>
               <div className="ml-auto flex gap-2">
@@ -591,7 +643,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "admin" && (
+        {view === "admin" && user && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Admin Dashboard</h2>
             {!admin && <div className="card"><p>Admin login: admin@glowtrack.in / admin1234 (after seed), then load stats.</p>
@@ -611,7 +663,7 @@ export default function App() {
       </main>
 
       <footer className="relative mt-10 py-10 text-center text-sm opacity-80" style={{background:"linear-gradient(160deg,rgba(11,79,74,.12),rgba(201,162,39,.14))"}}>
-        GlowTrack AI · Final-year project · Group G4203 · Mentor: Vaishali Patel · React + Node.js + Express + MongoDB
+        © 2026 GlowTrack AI. All rights reserved.
         <div className="text-xs mt-1">Cosmetic guidance only, not medical diagnosis.</div>
       </footer>
     </div>
