@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
+import { heroImg, serumImg, authImg } from "./assets.js";
 
 const VIEWS = [
   ["home", "Home"], ["dashboard", "Dashboard"], ["analyze", "AI Analysis"],
@@ -86,6 +87,53 @@ function StoryScene({scrollY,onStart}){
     </div>
     <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-2">{chapters.map((_,i)=>(<span key={i} className="h-2 rounded-full transition-all" style={{width:ch===i?34:10,background:ch===i?"#e7c65a":"rgba(255,255,255,.35)"}}/>))}</div>
   </div>)}
+
+function BeforeAfter(){
+  const [split,setSplit]=useState(50);
+  return(<div className="ba" style={{"--split":split+"%"}}>
+    <div className="ba-layer ba-before"><img src={heroImg} alt="Before: dull, uneven skin illustration"/></div>
+    <div className="ba-layer ba-after"><img src={heroImg} alt="After: radiant, even-toned skin illustration"/></div>
+    <span className="ba-tag" style={{left:16}}>Week 1 · Score 61</span>
+    <span className="ba-tag" style={{right:16}}>Week 8 · Score 82</span>
+    <div className="ba-line"/>
+    <input type="range" min="4" max="96" value={split} onChange={e=>setSplit(Number(e.target.value))} aria-label="Drag to compare before and after"/>
+  </div>)}
+function Testimonials(){
+  const data=[
+   ["My score went from 61 to 82. The graph kept me honest.","Priya Shah, Gandhinagar · 26-day streak"],
+   ["The ₹500 routine actually fits my pocket money — and my acne finally calmed down.","Aarav, Ahmedabad · Combination skin"],
+   ["Gujarati assistant is genius. Mummy also uses it for her dark spots.","Dhruv, Gandhinagar · 12-day streak"],
+   ["Ingredient checker saved me from a harsh serum. Safety score is so clear.","Sneha, Surat · Sensitive skin"]];
+  const [i,setI]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>setI(v=>(v+1)%data.length),4500);return()=>clearInterval(t)},[]);
+  return(<div className="mt-9"><div className="card testi-viewport"><div className="testi-track" style={{transform:`translateX(-${i*100}%)`}}>
+    {data.map(([q,n])=>(<div key={n} className="testi"><div className="text-[#c2913b] tracking-[.3em]">★★★★★</div>
+      <blockquote>“{q}”</blockquote><div className="font-extrabold opacity-70">{n}</div></div>))}
+  </div></div>
+  <div className="flex items-center justify-center gap-4 mt-4">
+    <button className="icon-btn" aria-label="Previous testimonial" onClick={()=>setI((i-1+data.length)%data.length)}>‹</button>
+    <div className="flex gap-2">{data.map((_,k)=>(<button key={k} aria-label={"Testimonial "+(k+1)} onClick={()=>setI(k)} className="rounded-full transition-all" style={{width:i===k?26:9,height:9,background:i===k?"#c2913b":"rgba(12,79,71,.25)"}}/>))}</div>
+    <button className="icon-btn" aria-label="Next testimonial" onClick={()=>setI((i+1)%data.length)}>›</button>
+  </div></div>)}
+function Pricing({onStart}){
+  const [yearly,setYearly]=useState(false);
+  const plans=[
+   ["Free",0,"forever",["AI skin analysis","Skin Health Score","Basic budget routine","Weekly progress graph"],false],
+   ["Pro",199,"per month",["Everything in Free","Unlimited reports","Ingredient checker + conflicts","Gujarati assistant priority","Before/after tracking"],true],
+   ["Clinic",999,"per month",["Everything in Pro","Doctor dashboard","Patient reports","Admin tools & city insights"],false]];
+  return(<><div className="flex justify-center mt-7"><div className="toggle-row">
+    <button className={!yearly?"on":""} onClick={()=>setYearly(false)}>Monthly</button>
+    <button className={yearly?"on":""} onClick={()=>setYearly(true)}>Yearly · save 25%</button></div></div>
+  <div className="grid md:grid-cols-3 gap-5 mt-9 items-stretch">
+    {plans.map(([n,pr,per,feats,hot])=>{const shown=pr===0?0:Math.round(pr*(yearly?.75:1));
+      return(<div key={n} className={"card price-card"+(hot?" hot":"")}>
+        {hot&&<div className="text-xs font-black tracking-[.2em] text-[#e3b65c]">MOST LOVED</div>}
+        <div className="font-extrabold text-lg mt-1">{n}</div>
+        <div className="price">₹{shown}<small> /{per}</small></div>
+        <ul>{feats.map(f=>(<li key={f}><span className="text-[#c2913b]">✓</span>{f}</li>))}</ul>
+        <button className={hot?"btn btn-gold w-full":"btn w-full"} onClick={onStart}>Start {n}</button>
+      </div>)})}
+  </div></>)}
 
 export default function App() {
   const [view, setView] = useState("home");
@@ -202,17 +250,14 @@ export default function App() {
       <div className="grain"/><Travellers y={scrollY}/>
       <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#fff8ec]/75 dark:bg-[#0a1f1d]/80 border-b border-white/60 dark:border-white/10 shadow-[0_10px_40px_-20px_rgba(11,79,74,.5)]">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl grid place-items-center text-xl text-white shadow-lg pulse-glow" style={{background:"linear-gradient(135deg,#0f766e,#c9a227)"}}>✨</div>
-          <div className="font-extrabold text-lg leading-none">GlowTrack <span className="text-teal-700 dark:text-teal-300">AI</span>
-            <div className="text-[11px] font-medium text-slate-500">Smart Skin Health Platform</div></div>
+          <button className="logo" onClick={()=>go("home")}><span className="logo-mark">💧</span><span className="logo-text"><b>GLOW<em>TRACK</em> AI</b><small>SKIN INTELLIGENCE</small></span></button>
           <div className="ml-auto flex items-center gap-2">
             <button className="btn-ghost !px-3" onClick={() => setDark(!dark)}>{dark ? "☀️" : "🌙"}</button>
             {user ? <><span className="hidden sm:inline text-sm font-semibold">{user.name}</span>
               <button aria-label="Open menu" className="btn-ghost !px-3.5 !py-2.5 flex flex-col gap-[5px] items-center justify-center" onClick={() => setMenuOpen(true)}>
                 <span className="block w-5 h-[2.5px] rounded bg-current"/><span className="block w-5 h-[2.5px] rounded bg-current"/><span className="block w-5 h-[2.5px] rounded bg-current"/>
               </button></>
-              : <><button className="btn-ghost" onClick={() => go("login")}>Login</button>
-              <button className="btn" onClick={() => go("signup")}>Sign up</button></>}
+              : <button className="btn whitespace-nowrap !px-5" onClick={() => go("signup")}>Sign up</button>}
           </div>
         </div>
 
@@ -251,140 +296,132 @@ export default function App() {
       {error && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-red-100 text-red-800 rounded-xl px-4 py-3 font-medium">{error} — is the backend running on port 5000?</div></div>}
       {notice && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-teal-100 text-teal-900 rounded-xl px-4 py-3 font-medium">{notice}</div></div>}
 
-      <main className="max-w-6xl mx-auto px-4 py-8 relative">
+      <main className="max-w-6xl mx-auto px-4 py-8 relative" style={user?{paddingBottom:120}:undefined}>
         {view === "home" && (
           <div>
-            <section className="scene grid md:grid-cols-2 gap-10 items-center pt-4 md:pt-10"
-              onMouseMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();setMouse({x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.5})}}>
-              <div style={{transform:`translateY(${scrollY*-0.06}px)`}}>
-                <p className="eyebrow">✦ AI Skincare · Made for Students · Gujarati + English</p>
-                <h1 className="text-5xl md:text-7xl font-black leading-[1.02] mt-3">Know your skin.<br/>Track your <span className="grad-text italic">glow.</span></h1>
-                <p className="mt-5 text-lg opacity-75 max-w-lg">Upload a selfie, get an AI skin score by face zone, a budget routine, ingredient safety checks and weekly progress tracking — dermatologist-level guidance, student-level price.</p>
+            <section className="hero-grid" onMouseMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();setMouse({x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.5})}}>
+              <div>
+                <span className="eyebrow-pill">✦ AI Skin Health Platform</span>
+                <h1 className="hero-h1">Know Your Skin.<br/><span className="gold-i">Track Your Glow.</span></h1>
+                <p className="lead">One selfie is all it takes. GlowTrack AI reads your skin zone by zone, builds a routine around your budget, checks every ingredient you put on your face — and proves, week after week, that it is actually working.</p>
                 <div className="flex flex-wrap gap-3 mt-7">
-                  <button className="btn btn-gold text-base !px-7 !py-3.5" onClick={() => needLogin("analyze")}>✨ Analyse my skin</button>
-                  <button className="btn-ghost text-base !px-7 !py-3.5" onClick={() => needLogin("routine")}>Build my routine →</button>
+                  <button className="btn btn-gold !px-7 !py-3.5" onClick={()=>needLogin("analyze")}>📷 Analyze my skin — free</button>
+                  <button className="btn-ghost !px-7 !py-3.5" onClick={()=>needLogin("dashboard")}>▦ See live dashboard</button>
                 </div>
-                <div className="flex gap-8 mt-9">
-                  {[["12","AI modules"],["4","face zones"],["₹300","routines from"]].map(([n,l])=>(
-                    <div key={l}><div className="serif text-3xl font-black grad-text">{n}</div><div className="text-xs font-bold opacity-60">{l}</div></div>))}
+                <div className="hero-proof">
+                  <div><b><Counter to={48200}/>+</b><span>SKIN ANALYSES DONE</span></div>
+                  <div><b><Counter to={32}/>%</b><span>AVG. ACNE REDUCTION*</span></div>
+                  <div><b>4.8<small>/5</small></b><span>FROM 6,140 REVIEWS</span></div>
                 </div>
-                <p className="text-xs opacity-55 mt-5">Cosmetic guidance only — not a medical diagnosis. Severe skin issues: see a dermatologist.</p>
+                <p className="text-xs opacity-55 mt-3">*Self-reported improvement after 4 weeks of following a GlowTrack routine, demo cohort.</p>
+              </div>
+              <div className="hero-visual">
+                <div className="hero-img" style={{transform:`translateY(${Math.min(scrollY,600)*-0.03}px) rotateY(${mouse.x*5}deg)`}}>
+                  <img src={heroImg} alt="Illustration of a young Indian woman with radiant skin surrounded by teal droplets and gold orbital rings"/>
+                </div>
+                <div className="float-card fc-score" style={{transform:`translate(${mouse.x*-10}px,${mouse.y*-8+Math.min(scrollY,600)*-0.05}px)`}}>
+                  <ScoreRing value={82} size={74}/>
+                  <div><b className="serif text-lg">Skin Health Score</b><br/><span className="pill-good">📈 +6 this week</span></div>
+                </div>
+                <div className="float-card fc-uv" style={{transform:`translate(${mouse.x*8}px,${mouse.y*8}px)`}}>
+                  <span className="feat-ic !m-0" style={{width:46,height:46}}>☀️</span>
+                  <div><b>UV Index 8 · Ahmedabad</b><br/><span className="text-sm opacity-65">High today — SPF 50 before 11 am</span></div>
+                </div>
+              </div>
+            </section>
+
+            <div className="marquee-wrap"><div className="marquee">
+              {[0,1].map(k=><div key={k} className="flex gap-12 pr-12">{["AI Skin Score","Face-Zone Report","Budget Routine","Ingredient Safety","Gujarati Assistant","Progress Tracking","Dermatologist Connect","Streaks & Reminders"].map(t=><span key={t} className="marquee-item">✦ {t}</span>)}</div>)}
+            </div></div>
+
+            <section className="block">
+              <div className="sec-head"><span className="eyebrow-pill">▦ Everything your skin needs</span>
+                <h2 className="sec-h2">Twelve modules. <span className="gold-i">One glow.</span></h2>
+                <p className="lead mx-auto">Not just a selfie filter — a full skin-health system, from AI analysis to a dermatologist's door.</p></div>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 mt-10">
+                {[["🔍","AI Skin Analysis","Selfie in, full report out — skin type, acne, oiliness, dark spots, pores and hydration, scored out of 100.","analyze"],
+                  ["🙂","Face-Zone Analysis","Forehead, T-zone, cheeks and chin scored separately, because combination skin needs zone-wise care.","dashboard"],
+                  ["📈","Progress Tracker","Weekly check-ins, an 8-week score graph and a before/after slider that shows the honest truth.","progress"],
+                  ["🌿","Routine Generator","Morning and night routines for your skin type and budget — under ₹300, ₹500 or ₹1,000 a month.","routine"],
+                  ["🧪","Ingredient Checker","Paste any label. We flag what's safe for your skin and warn about conflicts like retinol + vitamin C.","ingredients"],
+                  ["🍎","Diet & Lifestyle","Water, sleep, junk food and stress logging — with AI that connects your habits to your breakouts.","diet"],
+                  ["☀️","Weather & UV Advice","Ahmedabad heat or Mumbai humidity, your routine adapts to today's UV index and weather.","weather"],
+                  ["💬","ગુજરાતી AI Assistant","“Pimple mate shu karvu?” Ask in English or Gujarati — answers tuned to your own skin report.","chat"],
+                  ["📄","Dermatologist Connect","Verified doctors in Ahmedabad, Gandhinagar and Mumbai, with your report ready before you walk in.","doctors"],
+                  ["🔥","Streaks & Reminders","Gentle nudges and a streak calendar that makes consistency feel like a game you're winning.","routine"],
+                  ["▦","Admin Dashboard","Clinics and brands see users, cities and common skin problems at a glance.","admin"],
+                  ["🛡️","Honest by Design","Cosmetic guidance, never fake diagnosis. Severe concerns are always routed to a human expert.","doctors"]]
+                  .map(([ic,t,d,go],i)=>(<Reveal key={t} delay={(i%3)*80}><button className="card feat text-left w-full h-full" onClick={()=>needLogin(go)}>
+                    <span className="feat-ic">{ic}</span><h3 className="serif text-xl font-bold">{t}</h3><p>{d}</p><span className="feat-go">Open →</span></button></Reveal>))}
+              </div>
+            </section>
+
+            <section className="block grid lg:grid-cols-2 gap-11 items-center">
+              <div>
+                <span className="eyebrow-pill">✦ How it works</span>
+                <h2 className="sec-h2 !text-left mt-4">From selfie to <span className="gold-i">visible change</span> in three steps</h2>
+                <p className="lead mt-3">No clinic visit, no guesswork, no 10-step routine you will quit by Friday. GlowTrack keeps it honest and keeps it simple.</p>
+                <div className="grid gap-4 mt-7">
+                  {[["01","Snap a selfie","Upload or capture a bare-face photo in daylight. Our AI maps forehead, T-zone, cheeks and chin separately — because your nose and your cheeks live very different lives."],
+                    ["02","Get your score & routine","A Skin Health Score out of 100, what is helping, what is hurting, and a morning/night routine built for your skin type and your budget — under ₹300, ₹500 or ₹1,000 a month."],
+                    ["03","Track the glow","Weekly check-ins, streaks, diet and sleep correlation, and a before/after slider that shows the truth. Drag it yourself, right here →"]]
+                    .map(([n,t,d],i)=>(<Reveal key={n} delay={i*90}><div className="card step"><div className="step-num">{n}</div><h3 className="serif text-xl font-bold">{t}</h3><p className="opacity-70 mt-1">{d}</p></div></Reveal>))}
+                </div>
               </div>
               <div>
-                <div className="relative h-[360px] md:h-[420px] preserve3d overflow-visible">
-                  <div className="absolute left-1/2 top-2 preserve3d" style={{transform:`translateX(-50%) translateY(${scrollY*0.08+mouse.y*-12}px) rotateY(${mouse.x*26+scrollY*0.04}deg) rotateX(${mouse.y*-10}deg)`}}>
-                    <div className="floaty"><Bottle/></div>
-                  </div>
-                  <div className="absolute right-1 md:right-6 bottom-4 scale-90 md:scale-100" style={{transform:`translateY(${scrollY*-0.08+mouse.y*10}px) rotate(${scrollY*0.03}deg)`}}><Jar/></div>
-                  <div className="absolute left-2 md:left-8 top-10 scale-90" style={{transform:`translateY(${scrollY*0.12}px) rotate(${scrollY*0.12}deg)`}}><div className="drop"/></div>
-                  <div className="absolute right-3 md:right-10 top-4 scale-90" style={{transform:`translateY(${scrollY*-0.07}px) rotate(${-scrollY*0.1}deg)`}}><div className="leaf"/></div>
-                  <div className="absolute left-4 md:left-12 bottom-8 orb" style={{width:38,height:38,transform:`translateY(${scrollY*-0.1}px)`}}/>
-                </div>
-                <div className="grid sm:grid-cols-2 gap-4 relative z-10">
-                  <div className="card tilt" {...tiltProps()}>
-                    <div className="flex items-center gap-3"><ScoreRing value={78} size={88}/>
-                    <div><div className="text-xs font-bold opacity-60">SKIN HEALTH</div><div className="font-black">Combination</div><div className="text-xs text-teal-700 dark:text-teal-300 font-bold">▲ +6 this week</div></div></div>
-                    <div className="space-y-2 mt-3"><Bar label="Hydration" value={72}/><Bar label="Oiliness" value={55} color="bg-amber-500"/><Bar label="Acne" value={22} color="bg-rose-500"/></div>
-                  </div>
-                  <div className="card tilt" {...tiltProps()}>
-                    <b>☀️ UV Index 7 — High</b><p className="text-sm opacity-65 mt-1">SPF 50 today, reapply every 3 hours. Ahmedabad · 34°C</p>
-                    <p className="text-sm opacity-65 mt-3">Your routine, streak and weekly progress — all in one place after login.</p>
-                  </div>
+                <BeforeAfter/>
+                <div className="card mt-5 flex gap-4 items-center">
+                  <span className="feat-ic !m-0 flex-none">🔥</span>
+                  <div><b>Priya from Gandhinagar</b> kept a 26-day streak and cut her acne score by 38% in 8 weeks.
+                  <div className="text-sm opacity-60">Combination skin · Routine budget ₹500/month</div></div>
                 </div>
               </div>
             </section>
 
-            <div className="mt-10 py-4 overflow-hidden rounded-full" style={{background:"linear-gradient(90deg,#0b4f4a,#0f766e,#0b4f4a)"}}>
-              <div className="marquee text-[#fff3c4] font-black tracking-wide text-sm">
-                {[0,1].map(k=><div key={k} className="flex gap-10 pr-10">{["AI SKIN SCORE ✦","FACE-ZONE REPORT ✦","BUDGET ROUTINE ✦","INGREDIENT SAFETY ✦","GUJARATI CHATBOT ✦","PROGRESS TRACKING ✦","DERMATOLOGIST BOOKING ✦"].map(t=><span key={t}>{t}</span>)}</div>)}
-              </div>
-            </div>
-
-            {/* Scroll story */}
-            <section className="mt-20">
-              <Reveal><p className="eyebrow text-center">Scroll the glow journey</p>
-              <h2 className="serif text-4xl md:text-5xl font-black text-center mt-2">One selfie. <span className="grad-text italic">Four chapters.</span></h2></Reveal>
-              <div className="relative mt-8" style={{height:"240vh"}}>
-                <div className="story-stage">
-                  <StoryScene scrollY={scrollY} onStart={()=>needLogin("analyze")}/>
+            <section className="block grid lg:grid-cols-2 gap-11 items-center">
+              <Reveal><div className="rounded-[28px] overflow-hidden shadow-2xl border border-white/50">
+                <img src={serumImg} alt="Illustration of teal glass serum bottles with gold caps on a stone pedestal with green leaves" className="w-full object-cover" style={{aspectRatio:"4/3.4"}}/></div></Reveal>
+              <div>
+                <span className="eyebrow-pill">🧪 Ingredient intelligence</span>
+                <h2 className="sec-h2 !text-left mt-4">Your shelf, <span className="gold-i">audited.</span></h2>
+                <p className="lead mt-3">Paste any product's ingredient list. GlowTrack flags what is safe for <em>your</em> skin type, what to be careful with, and dangerous combinations — like retinol and vitamin C on the same night.</p>
+                <div className="flex flex-wrap gap-2.5 my-6">
+                  <span className="pill-good">✓ Niacinamide · Safe</span><span className="pill-good">✓ Ceramide NP · Safe</span>
+                  <span className="pill-warn">🧪 Retinol · Night only</span><span className="pill-bad">✕ Alcohol Denat · Avoid</span>
                 </div>
-                <div id="storytrack" className="absolute inset-0 pointer-events-none"/>
+                <button className="btn !px-7 !py-3.5" onClick={()=>needLogin("ingredients")}>Check my products →</button>
               </div>
             </section>
 
-            <section className="mt-8">
-              <Reveal><p className="eyebrow">Everything in one platform</p>
-              <h2 className="serif text-4xl md:text-5xl font-black mt-2">12 modules. <span className="grad-text italic">Zero confusion.</span></h2></Reveal>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
-              {[["🤳","AI Skin Analysis","Selfie to skin score, acne, spots, oiliness and face-zone report.","analyze"],
-                ["📈","Progress Tracker","Weekly reports, score graph and before/after comparison.","progress"],
-                ["🧴","Budget Routine","Morning + night routine built around your pocket.","routine"],
-                ["🧪","Ingredient Checker","Paste a label, get safety score, flags and conflicts.","ingredients"],
-                ["🥗","Diet & Lifestyle","Water, sleep, stress — linked to your skin score.","diet"],
-                ["☀️","Weather / UV Advice","City-wise UV and sunscreen guidance for today.","weather"],
-                ["🩺","Dermatologists","Nearby doctors, fees, slots — book in one tap.","doctors"],
-                ["💬","Gujarati Chatbot","Skincare answers in Gujarati and English.","chat"]]
-                .map(([icon,title,text,go],i)=>(
-                  <Reveal key={title} delay={i*70}><button onClick={()=>needLogin(go)} className="card tilt text-left w-full h-full" {...tiltProps()}>
-                    <div className="text-4xl">{icon}</div><h3 className="font-black text-lg mt-3">{title}</h3>
-                    <p className="text-sm opacity-65 mt-1">{text}</p><div className="font-black text-teal-700 dark:text-[#e7c65a] mt-3 text-sm">Open →</div>
-                  </button></Reveal>))}
+            <section className="block">
+              <div className="sec-head"><span className="eyebrow-pill">★ Loved across India</span>
+                <h2 className="sec-h2">Real routines. <span className="gold-i">Real results.</span></h2></div>
+              <Testimonials/>
+            </section>
+
+            <section className="block">
+              <div className="sec-head"><span className="eyebrow-pill">✦ Pricing</span>
+                <h2 className="sec-h2">Start free. <span className="gold-i">Upgrade when you glow.</span></h2></div>
+              <Pricing onStart={()=>go("signup")}/>
+            </section>
+
+            <section className="block max-w-3xl mx-auto">
+              <div className="sec-head"><span className="eyebrow-pill">💬 Questions</span>
+                <h2 className="sec-h2">Before you <span className="gold-i">ask your skin</span></h2></div>
+              <div className="space-y-3 mt-9">
+                {[["Is GlowTrack AI a medical diagnosis tool?","No — and we say so proudly. GlowTrack gives cosmetic guidance: skin type, oiliness, hydration and routine suggestions. For severe acne, changing moles, rashes or anything painful, the app routes you to a verified dermatologist."],
+                  ["How accurate is the selfie analysis?","Best with a bare face in daylight, no filters, camera at arm's length. Zone-wise scoring (forehead, T-zone, cheeks, chin) makes results far more useful than one generic number, and weekly check-ins smooth out one-off bad-light days."],
+                  ["Can it really build a routine under ₹300 a month?","Yes. The routine generator filters by your monthly budget — under ₹300, ₹500 or ₹1,000 — and explains why each product is there, so you can swap brands without breaking the logic."],
+                  ["Does the assistant really speak Gujarati?","Yes. Toggle English / ગુજરાતી in the assistant and ask naturally — “pimple mate shu karvu?” works. Answers use your latest skin report, not generic internet advice."],
+                  ["Why track diet and sleep for skin?","Because your skin keeps receipts. GlowTrack found users' scores rose 2.1× faster in weeks with 7+ hours of sleep. Logging habits turns “why did I break out?” into a visible pattern."]]
+                  .map(([q,a],i)=>(<div key={q} className="card !p-0 overflow-hidden">
+                    <button className="w-full text-left px-5 py-4 font-extrabold flex justify-between gap-4" onClick={()=>setFaq(faq===i?-1:i)}>{q}<span className="text-[#c2913b]">{faq===i?"−":"+"}</span></button>
+                    {faq===i&&<p className="px-5 pb-5 opacity-75 bubble-in">{a}</p>}</div>))}
               </div>
-            </section>
-
-            <section className="grid md:grid-cols-3 gap-4 mt-16">
-              {[["1","Upload a selfie","Clear daylight photo — no filters needed."],
-                ["2","AI reads your skin","Score, zones, acne, spots, oiliness, hydration."],
-                ["3","Follow & glow","Budget routine + weekly tracking shows real progress."]]
-                .map(([n,t,d],i)=>(<Reveal key={n} delay={i*100}><div className="card h-full">
-                  <div className="serif text-6xl font-black grad-text">{n}</div><h3 className="font-black text-xl mt-2">{t}</h3><p className="opacity-65 mt-1">{d}</p></div></Reveal>))}
-            </section>
-
-            <section className="grid md:grid-cols-3 gap-4 mt-10 text-center">
-              {[[12400,"+","skin analyses"],["32","%","avg. acne reduction in 4 weeks"],[4800,"+","students glowing"]].map(([n,s,l])=>(
-                <Reveal key={l}><div className="card"><div className="serif text-5xl font-black grad-text"><Counter to={n} suffix={s}/></div><div className="font-bold opacity-65 mt-1">{l}</div></div></Reveal>))}
-            </section>
-
-            <section className="grid md:grid-cols-3 gap-4 mt-10">
-              {[["Priya · Ahmedabad","My acne score dropped in 3 weeks. The ₹500 routine actually fits my pocket money.","⭐⭐⭐⭐⭐"],
-                ["Dhruv · Gandhinagar","Gujarati chatbot is genius. Mummy also uses it for her dark spots.","⭐⭐⭐⭐⭐"],
-                ["Sneha · Surat","Ingredient checker saved me from a harsh serum. Safety score is so clear.","⭐⭐⭐⭐⭐"]]
-                .map(([n,t,st],i)=>(<Reveal key={n} delay={i*90}><div className="card tilt h-full" {...tiltProps()}>
-                  <div>{st}</div><p className="mt-2 opacity-80">“{t}”</p><div className="font-black mt-3">{n}</div></div></Reveal>))}
-            </section>
-
-            <section className="mt-16">
-              <Reveal><h2 className="serif text-4xl font-black text-center">Simple pricing</h2></Reveal>
-              <div className="grid md:grid-cols-3 gap-4 mt-8 items-stretch">
-                {[["Free","₹0","AI analysis · score · basic routine",false],["Pro","₹199/mo","Unlimited reports · ingredient checker · priority chat",true],["Clinic","₹999/mo","Doctor dashboard · patient reports · admin tools",false]]
-                .map(([n,pr,d,hot],i)=>(<Reveal key={n} delay={i*90}><div className="card tilt h-full text-center" {...tiltProps()} style={hot?{background:"linear-gradient(160deg,#0b4f4a,#0f766e)",color:"#fff"}:undefined}>
-                  {hot&&<div className="text-xs font-black tracking-widest text-[#e7c65a]">MOST LOVED</div>}
-                  <div className="font-black text-lg mt-1">{n}</div><div className="serif text-5xl font-black my-2">{pr}</div>
-                  <p className="text-sm opacity-75">{d}</p>
-                  <button className={hot?"btn btn-gold mt-5":"btn mt-5"} onClick={()=>go("signup")}>Start {n}</button>
-                </div></Reveal>))}
-              </div>
-            </section>
-
-            <section className="max-w-3xl mx-auto mt-16">
-              <Reveal><h2 className="serif text-4xl font-black text-center">Questions, answered</h2></Reveal>
-              <div className="space-y-3 mt-8">
-              {[["Is this a medical diagnosis?","No. GlowTrack AI gives cosmetic guidance only. For medical concerns, book a dermatologist from the app."],
-                ["Does it work in Gujarati?","Yes — the chatbot answers in Gujarati and English, like 'Pimple mate shu karvu?'"],
-                ["What does the routine cost?","Routines are generated inside your budget, starting under ₹300/month."],
-                ["Is my selfie stored?","Reports are saved to your account so progress tracking works. You control your account."]]
-                .map(([q,a],i)=>(<Reveal key={q} delay={i*60}><div className="card !p-0 overflow-hidden">
-                  <button className="w-full text-left px-5 py-4 font-black flex justify-between" onClick={()=>setFaq(faq===i?-1:i)}>{q}<span>{faq===i?"−":"+"}</span></button>
-                  {faq===i&&<p className="px-5 pb-5 opacity-75 bubble-in">{a}</p>}</div></Reveal>))}
-              </div>
-            </section>
-
-            <section className="mt-16 rounded-[36px] p-10 text-center text-white relative overflow-hidden" style={{background:"linear-gradient(160deg,#0b4f4a,#062b28)"}}>
-              <h2 className="serif text-4xl font-black">Ready to know your skin?</h2>
-              <p className="opacity-80 mt-3 max-w-xl mx-auto">Create your free account to unlock AI analysis, your budget routine, ingredient checks and weekly progress tracking.</p>
-              <div className="flex flex-wrap gap-3 justify-center mt-7">
-                <button className="btn btn-gold !px-7 !py-3.5" onClick={() => go("signup")}>Create free account</button>
-                <button className="btn-ghost !px-7 !py-3.5 !text-white" onClick={() => go("login")}>Login</button>
+              <div className="card mt-9 text-center !p-10" style={{background:"linear-gradient(150deg,rgba(14,122,107,.16),rgba(227,182,92,.22))"}}>
+                <h3 className="serif text-3xl font-bold">Your best skin is 30 seconds away.</h3>
+                <p className="opacity-70 mt-3 max-w-md mx-auto">Join 48,000+ people tracking their glow with GlowTrack AI. First analysis is free — no card, no clinic queue.</p>
+                <button className="btn btn-gold !px-7 !py-3.5 mt-6" onClick={()=>needLogin("analyze")}>Start my free analysis</button>
               </div>
             </section>
           </div>
@@ -394,11 +431,12 @@ export default function App() {
         {(view === "login" || view === "signup") && !user && (
           <div className="max-w-md mx-auto pt-4 md:pt-10">
             <div className="text-center mb-6">
-              <div className="flex justify-center"><div className="floaty" style={{transform:"scale(.55)",height:150}}><Bottle/></div></div>
+              <img src={authImg} alt="" className="w-full h-40 object-cover rounded-[24px] mb-5 shadow-lg"/>
               <h2 className="serif text-4xl font-black mt-2">{view === "signup" ? "Create your account" : "Welcome back"}</h2>
               <p className="opacity-65 mt-2">{view === "signup" ? "Start tracking your glow in one minute." : "Login to see your score, routine and progress."}</p>
             </div>
             <div className="card !p-7">
+              <div className="toggle-row w-full mb-5"><button type="button" className={view==="login"?"on flex-1":"flex-1"} onClick={()=>go("login")}>Log in</button><button type="button" className={view==="signup"?"on flex-1":"flex-1"} onClick={()=>go("signup")}>Sign up</button></div>
               <form onSubmit={submitAuth} className="space-y-3">
                 {view === "signup" && <input className="input" placeholder="Full name" value={authForm.name} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} required />}
                 <input className="input" type="email" placeholder="Email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} required />
@@ -407,10 +445,7 @@ export default function App() {
                   <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(!showPw)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center rounded-full hover:bg-teal-700/10 text-lg">{showPw ? "🙈" : "👁️"}</button>
                 </div>
-                {view === "signup" && <div className="grid grid-cols-2 gap-3">
-                  <input className="input" placeholder="City" value={authForm.city} onChange={(e) => setAuthForm({ ...authForm, city: e.target.value })} />
-                  <input className="input" type="number" placeholder="Monthly budget ₹" value={authForm.budget} onChange={(e) => setAuthForm({ ...authForm, budget: Number(e.target.value) })} />
-                </div>}
+                {view === "signup" && <select className="input" value={authForm.city} onChange={(e) => setAuthForm({ ...authForm, city: e.target.value })} aria-label="Your city">{["Ahmedabad","Gandhinagar","Mumbai","Surat","Vadodara","Rajkot"].map(c=><option key={c}>{c}</option>)}</select>}
                 <button className="btn btn-gold w-full !py-3.5 text-base" disabled={authLoading}>{authLoading ? "Please wait…" : view === "signup" ? "Create account" : "Login →"}</button>
               </form>
               {view === "login" && <button className="w-full text-center text-sm font-bold opacity-70 mt-4" onClick={() => setAuthForm({ ...authForm, email: "demo@glowtrack.in", password: "demo1234" })}>Use demo account</button>}
@@ -662,6 +697,13 @@ export default function App() {
         )}
       </main>
 
+      {user && <>
+        <button aria-label="Open assistant" className="fab" onClick={()=>go("chat")}>💬<span className="fab-dot"/></button>
+        <nav className="bottom-nav" aria-label="Main">
+          {[["home","⌂","Home"],["analyze","◎","Analyze"],["dashboard","▦","Dashboard"],["routine","🌿","Routine"],["chat","💬","Assistant"]].map(([k,ic,l])=>(
+            <button key={k} onClick={()=>go(k)} className={view===k?"active":""}><span className="bn-ic">{ic}</span>{l}</button>))}
+        </nav>
+      </>}
       <footer className="relative mt-10 py-10 text-center text-sm opacity-80" style={{background:"linear-gradient(160deg,rgba(11,79,74,.12),rgba(201,162,39,.14))"}}>
         © 2026 GlowTrack AI. All rights reserved.
         <div className="text-xs mt-1">Cosmetic guidance only, not medical diagnosis.</div>
