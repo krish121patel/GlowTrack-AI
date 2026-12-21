@@ -851,10 +851,10 @@ export default function App() {
       {reminderDue && view!=="analyze" && (
         <div className="max-w-6xl mx-auto px-4 mt-4"><div className="reminder-banner">
           <span className="text-2xl">📸</span>
-          <div className="flex-1 min-w-0"><b>Weekly skin analysis {analysisInfo.state==="first"?"":analysisInfo.state==="due"?"due today":"overdue"}</b>
+          <div className="reminder-text"><b>Weekly skin analysis {analysisInfo.state==="first"?"":analysisInfo.state==="due"?"due today":"overdue"}</b>
             <div className="text-sm opacity-85">{reminderText(analysisInfo)}</div></div>
-          <button className="btn btn-gold shrink-0" onClick={()=>needLogin("analyze")}>Analyse now</button>
-          <button className="pill shrink-0" onClick={snoozeReminder}>Snooze 1 day</button>
+          <div className="reminder-actions"><button className="btn btn-gold" onClick={()=>needLogin("analyze")}>Analyse now</button>
+          <button className="pill" onClick={snoozeReminder}>Snooze 1 day</button></div>
         </div></div>
       )}
 
@@ -1036,12 +1036,12 @@ export default function App() {
             <div className="card reminder-card">
               <div className="flex flex-wrap items-center gap-4">
                 <div className="text-4xl">🗓️</div>
-                <div className="flex-1 min-w-[220px]">
+                <div className="reminder-text">
                   <h3 className="font-extrabold text-lg">Weekly analysis reminder</h3>
                   <p className="text-sm opacity-80">{reminderText(analysisInfo)}{analysisInfo.last?` Last analysis: ${analysisInfo.last.toLocaleDateString("en-IN",{day:"numeric",month:"short"})}.`:""}</p>
                   <p className="text-xs opacity-60 mt-1">{user?.reminderEnabled===false?"Reminders are off.":reminderSnoozed?"Snoozed until tomorrow.":"Reminders on — we'll nudge you every week."}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="reminder-actions">
                   <button className="btn btn-gold" onClick={()=>setView("analyze")}>Analyse now</button>
                   {typeof Notification!=="undefined" && Notification.permission!=="granted" && <button className="btn-ghost" onClick={enableNotifications}>🔔 Enable notifications</button>}
                   {reminderDue && <button className="btn-ghost" onClick={snoozeReminder}>Snooze 1 day</button>}
@@ -1098,11 +1098,11 @@ export default function App() {
             <h2 className="text-3xl font-extrabold">Progress Tracker</h2>
             <div className="card reminder-card"><div className="flex flex-wrap items-center gap-4">
               <div className="text-4xl">🗓️</div>
-              <div className="flex-1 min-w-[220px]"><h3 className="font-extrabold text-lg">Weekly schedule</h3>
+              <div className="reminder-text"><h3 className="font-extrabold text-lg">Weekly schedule</h3>
               <p className="text-sm opacity-80">{reminderText(analysisInfo)}</p>
               <p className="text-xs opacity-60 mt-1">Same light, same angle, every 7 days — that's how before/after stays honest.{analysisInfo.due?` Next due: ${analysisInfo.due.toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"})}.`:""}</p></div>
-              <button className="btn btn-gold" onClick={()=>setView("analyze")}>Analyse now</button>
-              {typeof Notification!=="undefined" && Notification.permission!=="granted" && <button className="btn-ghost" onClick={enableNotifications}>🔔 Enable notifications</button>}
+              <div className="reminder-actions"><button className="btn btn-gold" onClick={()=>setView("analyze")}>Analyse now</button>
+              {typeof Notification!=="undefined" && Notification.permission!=="granted" && <button className="btn-ghost" onClick={enableNotifications}>🔔 Enable notifications</button>}</div>
             </div></div>
             <div className="card"><h3 className="font-bold mb-2">Skin score over time</h3>
               <LineChart points={reports.map((r) => r.skinScore)} />
@@ -1163,7 +1163,7 @@ export default function App() {
               <div className="flex flex-wrap gap-3 mt-4">
                 <button className="btn btn-gold" onClick={openScanCamera}>📷 Scan with camera</button>
                 <button className="btn-ghost" onClick={()=>scanFileRef.current?.click()}>🖼️ Upload label photo</button>
-                <input ref={scanFileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onScanFile} />
+                <input ref={scanFileRef} type="file" accept="image/*" className="hidden" onChange={onScanFile} />
               </div>
               {scanInfo && <div className="scan-done mt-4">
                 <img src={scanInfo.img} alt="Scanned label" />
