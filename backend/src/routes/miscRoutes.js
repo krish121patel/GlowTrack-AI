@@ -49,14 +49,15 @@ router.get("/diet", auth, async (req, res) => {
   res.json(await DietLog.find({ user: req.user.id }).sort({ createdAt: -1 }).limit(60));
 });
 
-// Products (public, budget filter)
+// Products (public, real India catalog; filters + price sort)
 router.get("/products", async (req, res) => {
-  const { maxPrice, category, skinType } = req.query;
+  const { maxPrice, category, skinType, concern, sort } = req.query;
   const q = {};
   if (maxPrice) q.price = { $lte: Number(maxPrice) };
   if (category) q.category = category;
   if (skinType) q.skinTypes = skinType;
-  res.json(await Product.find(q).sort({ price: 1 }));
+  if (concern) q.concerns = concern;
+  res.json(await Product.find(q).sort({ price: sort === "desc" ? -1 : 1 }));
 });
 
 // Weather / UV — live from Open-Meteo (free, no key). Frontend normally

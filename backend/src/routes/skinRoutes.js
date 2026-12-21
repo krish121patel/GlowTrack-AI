@@ -29,28 +29,47 @@ router.get("/latest", auth, async (req, res) => {
   res.json(await SkinReport.findOne({ user: req.user.id }).sort({ createdAt: -1 }));
 });
 
-// POST /api/skin/routine (protected) { budget, skinType }
+// POST /api/skin/routine (protected) { budget, skinType, concern }
+// Picks real India products by skin type + concern, cheapest good match first
+// so the routine fits the budget as closely as possible.
 router.post("/routine", auth, async (req, res) => {
   try {
-    const { budget = 1000, skinType = "Combination" } = req.body;
+    const { budget = 1000, skinType = "Combination", concern = "" } = req.body;
     const products = await Product.find().sort({ price: 1 });
-    const pick = (cat) =>
-      products.find((p) => p.category === cat && p.skinTypes.includes(skinType)) ||
-      products.find((p) => p.category === cat);
-    const step = (label, cat, note = "") => {
-      const p = pick(cat);
-      return { step: label, product: p ? `${p.brand} ${p.name} (Rs.${p.price})` : label, note, price: p?.price || 0 };
+    const score = (p) =>
+      (p.skinTypes?.includes(skinType) ? 4 : 0) +
+      (concern && p.concerns?.includes(concern) ? 3 : 0) +
+      (p.skinTypes?.length <= 2 ? 1 : 0);
+    const pick = (cat, maxPrice = Infinity) => {
+      const inCat = products.filter((p) => p.category === cat);
+      const affordable = inCat.filter((p) => p.price <= maxPrice);
+      const pool = affordable.length ? affordable : inCat;
+      return [...pool].sort((a, b) => score(b) - score(a) || a.price - b.price)[0];
     };
-    const morning = [step("Cleanser", "cleanser"), step("Moisturiser", "moisturiser"), step("Sunscreen SPF 50", "sunscreen", "Reapply every 3 hours")];
-    const night = [step("Cleanser", "cleanser"), step("Serum", "serum", "3-4 drops"), step("Moisturiser", "moisturiser")];
-    const totalCost = [...morning, ...night].reduce((s, x) => s + (x.price || 0), 0);
-    const routine = await Routine.create({
-      user: req.user.id,
-      morning: morning.map(({ price, ...rest }) => rest),
-      night: night.map(({ price, ...rest }) => rest),
-      totalCost,
+    // Essentials first with a per-item cap derived from budget, serum last.
+    const cap = Math.max(300, Math.round(budget / 3));
+    const cleanser = pick("cleanser", cap);
+    const moisturiser = pick("moisturiser", cap);
+    const sunscreen = pick("sunscreen", cap);
+    const spent = [cleanser, moisturiser, sunscreen].reduce((s, p) => s + (p?.price || 0), 0);
+    const serumCat = concern === "acne" ? "treatment" : "serum";
+    const serumPick = pick(serumCat, Math.max(0, budget - spent) || cap);
+    // Respect tight budgets: skip the serum if it cannot fit at all.
+    const serum = serumPick && spent + serumPick.price <= budget ? serumPick : null;
+    const step = (label, p, note = "") => ({
+      step: label,
+      product: p ? `${p.brand} ${p.name}${p.size ? " " + p.size : ""} (₹${p.price} MRP)` : label,
+      note, brand: p?.brand, size: p?.size, price: p?.price || 0, buyUrl: p?.buyUrl, why: p?.why,
     });
-    res.status(201).json({ ...routine.toObject(), budget, withinBudget: totalCost <= budget });
+    const morning = [step("Cleanser", cleanser), step("Moisturiser", moisturiser), step("Sunscreen SPF 50", sunscreen, "Reapply every 3 hours")];
+    const night = [step("Cleanser", cleanser),
+      ...(serum ? [step(concern === "acne" ? "Treatment" : "Serum", serum, "3-4 drops")] : []),
+      step("Moisturiser", moisturiser)];
+    const unique = new Map();
+    [cleanser, moisturiser, sunscreen, serum].forEach((p) => { if (p) unique.set(String(p._id), p.price); });
+    const totalCost = [...unique.values()].reduce((s, x) => s + x, 0);
+    const routine = await Routine.create({ user: req.user.id, morning, night, totalCost });
+    res.status(201).json({ ...routine.toObject(), budget, concern, withinBudget: totalCost <= budget });
   } catch (err) { res.status(500).json({ message: err.message }); }
 });
 

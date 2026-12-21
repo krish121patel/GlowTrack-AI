@@ -402,7 +402,11 @@ export default function App() {
   const [doctors, setDoctors] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [products, setProducts] = useState([]);
-  const [maxPrice, setMaxPrice] = useState(500);
+  const [maxPrice, setMaxPrice] = useState(1200);
+  const [concern, setConcern] = useState("acne");
+  const [prodCat, setProdCat] = useState("all");
+  const [prodSkin, setProdSkin] = useState("all");
+  const [prodSort, setProdSort] = useState("asc");
   const [chatLang, setChatLang] = useState("en");
   const [chatInput, setChatInput] = useState("");
   const [messages, setMessages] = useState([{ from: "bot", text: "Namaste! Ask me about pimples, oily skin, sunscreen, dark spots or budget routine. Gujarati ma pan puchhi shako." }]);
@@ -460,7 +464,7 @@ export default function App() {
     if(user.role !== "admin") api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{});
     loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); initWeather(user);
   }, [user]);
-  useEffect(() => { api(`/api/products?maxPrice=${maxPrice}`).then(setProducts).catch(() => setProducts([])); }, [maxPrice]);
+  useEffect(() => { api("/api/products").then(setProducts).catch(() => setProducts([])); }, []);
   async function loadAdmin(silent) {
     if (!silent) setAdminLoading(true);
     try { const d = await api("/api/admin/customers"); setAdmin(d); setAdminUpdated(new Date()); }
@@ -644,7 +648,7 @@ export default function App() {
 
   async function makeRoutine() {
     try {
-      const rt = await api("/api/skin/routine", { method: "POST", body: { budget, skinType } });
+      const rt = await api("/api/skin/routine", { method: "POST", body: { budget, skinType, concern } });
       setRoutine(rt); ok(rt.withinBudget ? "Routine ready within budget" : "Routine ready (slightly above budget)");
     } catch (e) { fail(e); }
   }
@@ -1125,12 +1129,16 @@ export default function App() {
             <h2 className="text-3xl font-extrabold">Daily Skincare Routine</h2>
             <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater} saveState={ckSaveState}/>
             <h3 className="text-2xl font-extrabold pt-2">Routine Generator</h3>
-            <div className="card grid sm:grid-cols-3 gap-4 items-end">
+            <div className="card grid sm:grid-cols-4 gap-4 items-end">
               <label className="text-sm font-semibold">Monthly budget: ₹{budget}
                 <input type="range" min="300" max="3000" step="100" value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="w-full mt-2" /></label>
               <label className="text-sm font-semibold">Skin type
                 <select className="input mt-2" value={skinType} onChange={(e) => setSkinType(e.target.value)}>
                   {["Oily", "Dry", "Combination", "Normal", "Sensitive"].map((s) => <option key={s}>{s}</option>)}
+                </select></label>
+              <label className="text-sm font-semibold">Main concern
+                <select className="input mt-2" value={concern} onChange={(e) => setConcern(e.target.value)}>
+                  {[["acne","Acne / pimples"],["dark spots","Dark spots / tan"],["oiliness","Oily skin"],["dryness","Dryness"]].map(([v,l]) => <option key={v} value={v}>{l}</option>)}
                 </select></label>
               <button className="btn" onClick={makeRoutine}>Generate routine</button>
             </div>
@@ -1139,19 +1147,42 @@ export default function App() {
                 <div key={title} className="card"><h3 className="font-bold text-lg">{title}</h3>
                   <ol className="mt-3 space-y-3">{(steps || []).map((s, i) => (
                     <li key={i} className="flex gap-3"><span className="w-7 h-7 shrink-0 rounded-full bg-teal-700 text-white flex items-center justify-center font-bold">{i + 1}</span>
-                      <span><b>{s.step}</b> — {s.product}{s.note && <span className="block text-sm text-slate-500">{s.note}</span>}</span></li>
+                      <span><b>{s.step}</b> — {s.product}{s.why && <span className="block text-sm opacity-70">{s.why}</span>}{s.note && <span className="block text-sm text-slate-500">{s.note}</span>}{s.buyUrl && <a className="text-sm font-bold text-teal-700 dark:text-teal-300 underline" href={s.buyUrl} target="_blank" rel="noreferrer">Buy on Nykaa ↗</a>}</span></li>
                   ))}</ol></div>
               ))}
-              <p className="font-semibold">Total routine cost: ₹{routine.totalCost} · Streak 🔥 {routine.streak}</p>
+              <p className="font-semibold">Total routine cost: ₹{routine.totalCost} MRP · Streak 🔥 {routine.streak}<span className="block text-xs font-normal opacity-60">Real products sold in India. MRP as of Dec 2026 — online discounts may apply, prices can vary by batch.</span></p>
             </div>}
-            <div className="card"><h3 className="font-bold">Products under ₹{maxPrice}</h3>
-              <input type="range" min="199" max="1000" step="50" value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))} className="w-full mt-2" />
+            <div className="card"><h3 className="font-bold">Real products in India — suggested for you</h3>
+              <p className="text-xs opacity-60 mt-1">MRP as of Dec 2026 (Nykaa / brand sites). Online discounts may apply; MRP can vary by batch.</p>
+              <div className="grid sm:grid-cols-4 gap-3 mt-3">
+                <label className="text-sm font-semibold">Category
+                  <select className="input mt-1" value={prodCat} onChange={(e)=>setProdCat(e.target.value)}>
+                    {[["all","All"],["cleanser","Cleanser"],["moisturiser","Moisturiser"],["sunscreen","Sunscreen"],["serum","Serum"],["toner","Toner"],["treatment","Treatment"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}
+                  </select></label>
+                <label className="text-sm font-semibold">Skin type
+                  <select className="input mt-1" value={prodSkin} onChange={(e)=>setProdSkin(e.target.value)}>
+                    {["all","Oily","Dry","Combination","Normal","Sensitive"].map((v)=><option key={v} value={v}>{v==="all"?"All":v}</option>)}
+                  </select></label>
+                <label className="text-sm font-semibold">Sort by price
+                  <select className="input mt-1" value={prodSort} onChange={(e)=>setProdSort(e.target.value)}>
+                    <option value="asc">Low to high</option><option value="desc">High to low</option>
+                  </select></label>
+                <label className="text-sm font-semibold">Max MRP: ₹{maxPrice}
+                  <input type="range" min="249" max="1200" step="50" value={maxPrice} onChange={(e) => setMaxPrice(Number(e.target.value))} className="w-full mt-3" /></label>
+              </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
-                {products.map((p) => <div key={p._id} className="border border-slate-200 dark:border-slate-700 rounded-xl p-3">
-                  <b>{p.brand} {p.name}</b><div className="text-sm text-slate-500 capitalize">{p.category} · ⭐ {p.rating}</div>
-                  <div className="font-extrabold text-teal-700 dark:text-teal-300">₹{p.price}</div>
-                  <div className="text-xs">{p.skinTypes?.join(", ")}</div></div>)}
-                {!products.length && <p className="text-slate-500">No products — run backend seed: npm run seed</p>}
+                {products.filter(p=>(prodCat==="all"||p.category===prodCat)&&(prodSkin==="all"||p.skinTypes?.includes(prodSkin))&&p.price<=maxPrice)
+                  .sort((a,b)=>prodSort==="desc"?b.price-a.price:a.price-b.price)
+                  .map((p) => <div key={p._id} className="border border-slate-200 dark:border-slate-700 rounded-xl p-3">
+                  <b>{p.brand} {p.name}</b>
+                  <div className="text-sm text-slate-500 capitalize">{p.category}{p.size?" · "+p.size:""}</div>
+                  <div className="font-extrabold text-teal-700 dark:text-teal-300">₹{p.price} <span className="text-xs font-semibold opacity-60">MRP</span></div>
+                  <div className="text-xs">{p.skinTypes?.join(", ")}</div>
+                  {p.ingredients?.length>0 && <div className="text-xs opacity-70 mt-1">Key: {p.ingredients.join(", ")}</div>}
+                  {p.why && <div className="text-xs mt-1">{p.why}</div>}
+                  {p.buyUrl && <a className="text-sm font-bold text-teal-700 dark:text-teal-300 underline" href={p.buyUrl} target="_blank" rel="noreferrer">Buy on Nykaa ↗</a>}
+                </div>)}
+                {!products.length && <p className="text-slate-500">Loading real products…</p>}
               </div></div>
           </div>
         )}
