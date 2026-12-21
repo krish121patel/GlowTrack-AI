@@ -77,6 +77,7 @@ app.use("/api", async (req, res, next) => {
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/payments", require("./routes/paymentRoutes"));
 app.use("/api/skin", require("./routes/skinRoutes"));
+app.use("/api/routine", require("./routes/routineRoutes"));
 app.use("/api", require("./routes/miscRoutes"));
 
 // JSON 404 + error handler so the frontend always gets a clean message.

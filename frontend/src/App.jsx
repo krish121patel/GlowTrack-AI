@@ -200,6 +200,71 @@ function CitySearch({value,onChange}){
     </div>)}
   </div>)}
 
+
+// ---- Daily skincare routine checklist (same feature as the original demo) ----
+const DEMO_STEPS = [
+  { id:"m-cleanser", group:"morning", name:"Gentle cleanser", sub:"Morning · 7:30 am · lukewarm water, 60 seconds" },
+  { id:"m-toner", group:"morning", name:"Hydrating toner", sub:"Morning · pat on damp skin" },
+  { id:"m-serum", group:"morning", name:"Niacinamide serum", sub:"Morning · 3 drops, T-zone first" },
+  { id:"m-moisturiser", group:"morning", name:"Gel moisturiser", sub:"Morning · pea-sized amount" },
+  { id:"m-spf", group:"morning", name:"SPF 50 sunscreen", sub:"Morning · two-finger rule, reapply 1 pm" },
+  { id:"n-cleanser", group:"night", name:"Night cleanser", sub:"Night · 10:30 pm · double cleanse if sunscreen day" },
+  { id:"n-serum", group:"night", name:"Treatment serum", sub:"Night · 3-4 drops, let it absorb" },
+  { id:"n-moisturiser", group:"night", name:"Night moisturiser", sub:"Night · lock everything in" },
+];
+function checklistSteps(routine){
+  const m=(routine?.morning||[]).filter(x=>x&&x.step), n=(routine?.night||[]).filter(x=>x&&x.step);
+  if(!m.length && !n.length) return DEMO_STEPS;
+  const mk=(arr,group,time)=>arr.map((x,i)=>({id:group[0]+"-"+i+"-"+String(x.step).toLowerCase().replace(/[^a-z0-9]+/g,"-"),group,
+    name:x.step, sub:(group==="morning"?"Morning · "+time:"Night · "+time)+(x.product&&x.product!==x.step?" · "+x.product:"")+(x.note?" · "+x.note:"")}));
+  return [...mk(m,"morning","7:30 am"), ...mk(n,"night","10:30 pm")];
+}
+function localDateStr(d=new Date()){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+
+function ChecklistCard({steps,checklist,onToggle,onWater,compact}){
+  const checked=checklist?.checked||[], water=checklist?.waterGlasses||0;
+  const done=steps.filter(s=>checked.includes(s.id)).length;
+  const pct=steps.length?Math.round(done/steps.length*100):0;
+  const all=steps.length>0&&done===steps.length;
+  const group=(g,title,icon)=>(
+    <div key={g}>
+      <div className="ck-group">{icon} {title}</div>
+      {steps.filter(s=>s.group===g).map(s=>{const isDone=checked.includes(s.id);return(
+        <label key={s.id} className={"check-item"+(isDone?" done":"")}>
+          <input type="checkbox" aria-label={s.name} checked={isDone} onChange={()=>onToggle(s.id)}/>
+          <span><span className="ck-name">{s.name}</span><br/><span className="ck-sub">{s.sub}</span></span>
+          {isDone&&<span className="ck-tick">✓</span>}
+        </label>)})}
+    </div>);
+  return(<div className="card">
+    <div className="flex items-center justify-between gap-3 flex-wrap">
+      <h3 className="font-bold text-lg">🔥 Today's Routine</h3>
+      <span className="ck-streak">🔥 {checklist?.streak||0}-day streak</span>
+    </div>
+    <div className="flex items-center gap-4 mt-3">
+      <ScoreRing value={pct} size={compact?76:92}/>
+      <div className="flex-1 min-w-[160px]">
+        <b>{done} of {steps.length} steps done · {pct}%</b>
+        <div className="ck-bar mt-2"><i style={{width:pct+"%"}}/></div>
+        <p className="text-sm opacity-65 mt-2">{all?"Perfect day. Today's calendar square just turned gold. ✨":"Tick steps as you finish — completing all of today's steps protects your streak."}</p>
+      </div>
+    </div>
+    <div className="mt-3 space-y-1">{group("morning","Morning routine","🌅")}{group("night","Night routine","🌙")}</div>
+    <div className="ck-water">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <b>💧 Water Intake</b><span className="ck-streak">{water>=8?"Goal complete 🎉":"Goal 8 glasses"}</span>
+      </div>
+      <div className="flex items-center gap-4 mt-2">
+        <button className="ck-water-btn" aria-label="Remove a glass" onClick={()=>onWater(water-1)}>−</button>
+        <b className="text-2xl">{water}<span className="text-base opacity-50"> / 8</span></b>
+        <button className="ck-water-btn" aria-label="Add a glass" onClick={()=>onWater(water+1)}>+</button>
+        <div className="ck-bar flex-1"><i style={{width:Math.min(100,water/8*100)+"%"}}/></div>
+      </div>
+      <p className="text-sm opacity-65 mt-2">{water>=8?"8 glasses done — hydration goal complete.":(8-water)+" more glass"+(8-water>1?"es":"")+" to hit today's hydration goal."}</p>
+    </div>
+  </div>);
+}
+
 export default function App() {
   const [view, setView] = useState("home");
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("glowtrack_user") || "null"));
@@ -240,6 +305,7 @@ export default function App() {
   const [mouse, setMouse] = useState({x:0,y:0});
   const [faq, setFaq] = useState(0);
   const [checkout, setCheckout] = useState(null);
+  const [checklist, setChecklist] = useState(null);
   const isAdmin = user?.role === "admin";
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
@@ -248,11 +314,13 @@ export default function App() {
   async function loadAll() {
     if (!localStorage.getItem("glowtrack_token") || user?.role === "admin") return;
     try {
-      const [l, r, rt, d, a] = await Promise.all([
+      const [l, r, rt, d, a, ck] = await Promise.all([
         api("/api/skin/latest"), api("/api/skin/reports"), api("/api/skin/routine"),
         api("/api/diet"), api("/api/appointments"),
+        api("/api/routine/checklist?date="+localDateStr()).catch(()=>null),
       ]);
       setLatest(l); setReports(r || []); setRoutine(rt); setDietLogs(d || []); setAppointments(a || []);
+      if(ck) setChecklist(ck); else { try{ setChecklist(JSON.parse(localStorage.getItem("glowtrack_checklist_"+localDateStr())||"null")); }catch(e){} }
     } catch (e) { /* backend may be off; landing still works */ }
   }
   useEffect(() => { if(user && user.role !== "admin") api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{}); loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {}); }, [user]);
@@ -355,6 +423,24 @@ export default function App() {
       setRoutine(rt); ok(rt.withinBudget ? "Routine ready within budget" : "Routine ready (slightly above budget)");
     } catch (e) { fail(e); }
   }
+
+  const ckSteps = checklistSteps(routine);
+  async function saveChecklist(next){
+    setChecklist(next);
+    try{ localStorage.setItem("glowtrack_checklist_"+next.date, JSON.stringify(next)); }catch(e){}
+    try{
+      const saved = await api("/api/routine/checklist",{method:"PUT",body:{date:next.date,checked:next.checked,waterGlasses:next.waterGlasses,totalSteps:ckSteps.length}});
+      setChecklist(saved);
+      if(saved.completed && !next.completed) ok("All steps done — streak protected at "+saved.streak+" days. Glow secured. 🔥");
+      if(saved.streak!==undefined) setRoutine(r=>r?{...r,streak:saved.streak}:r);
+    }catch(e){ /* local fallback already saved above; UI keeps working offline */ }
+  }
+  function ckBase(){ return checklist && checklist.date===localDateStr() ? checklist : {date:localDateStr(),checked:[],waterGlasses:0,streak:routine?.streak||0,completed:false}; }
+  function toggleStep(id){ const b=ckBase(); const checked=b.checked.includes(id)?b.checked.filter(x=>x!==id):[...b.checked,id];
+    saveChecklist({...b,checked,completed:checked.length>=ckSteps.length}); }
+  function setWater(n){ const b=ckBase(); const w=Math.max(0,Math.min(12,n));
+    if(w===8&&b.waterGlasses!==8) ok("8 glasses done — hydration goal complete. 💧");
+    saveChecklist({...b,waterGlasses:w}); }
 
   async function sendChat(text) {
     const msg = (text || chatInput).trim();
@@ -591,9 +677,10 @@ export default function App() {
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="card flex items-center gap-4 tilt" {...tiltProps()}><ScoreRing value={latest?.skinScore ?? 0} size={104}/><div><div className="text-sm font-bold opacity-60">SKIN SCORE</div><div className="font-black text-lg">{latest?.skinType || "Run analysis"}</div></div></div>
               <div className="card"><div className="text-sm text-slate-500">Reports</div><div className="text-4xl font-extrabold">{reports.length}</div><div className="text-sm">weekly tracking</div></div>
-              <div className="card"><div className="text-sm text-slate-500">Routine Streak</div><div className="text-4xl font-extrabold">🔥 {routine?.streak || 0}</div><div className="text-sm">days</div></div>
+              <div className="card"><div className="text-sm text-slate-500">Routine Streak</div><div className="text-4xl font-extrabold">🔥 {checklist?.streak ?? routine?.streak ?? 0}</div><div className="text-sm">days</div></div>
               <div className="card"><div className="text-sm text-slate-500">Weather</div><div className="text-2xl font-extrabold">{weather ? `${weather.tempC}°C · UV ${weather.uvIndex}` : "—"}</div><div className="text-sm">{weather?.city}</div></div>
             </div>
+            <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater} compact/>
             {latest && <div className="card"><h3 className="font-bold text-lg mb-3">Latest report {latest.source === "sample" && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded-full">sample mode</span>}</h3>
               <div className="grid sm:grid-cols-2 gap-4">
                 <Bar label="Acne" value={latest.acne} color="bg-rose-500" /><Bar label="Dark spots" value={latest.darkSpots} color="bg-amber-500" />
@@ -601,7 +688,7 @@ export default function App() {
               </div><p className="mt-3 text-slate-600 dark:text-slate-300">{latest.summary}</p></div>}
             <div className="flex flex-wrap gap-3">
               <button className="btn" onClick={() => setView("analyze")}>New analysis</button>
-              <button className="btn-ghost" onClick={async () => { try { setRoutine(await api("/api/skin/routine/complete", { method: "POST", body: {} })); ok("Routine marked complete. Streak updated!"); } catch (e) { fail(e); } }}>Mark today's routine done</button>
+              <button className="btn-ghost" onClick={() => setView("routine")}>Open today's checklist</button>
               <button className="btn-ghost" onClick={() => window.print()}>Download report (print / PDF)</button>
             </div>
           </div>
@@ -659,7 +746,9 @@ export default function App() {
 
         {view === "routine" && user && !isAdmin && (
           <div className="space-y-6">
-            <h2 className="text-3xl font-extrabold">Routine Generator</h2>
+            <h2 className="text-3xl font-extrabold">Daily Skincare Routine</h2>
+            <ChecklistCard steps={ckSteps} checklist={checklist} onToggle={toggleStep} onWater={setWater}/>
+            <h3 className="text-2xl font-extrabold pt-2">Routine Generator</h3>
             <div className="card grid sm:grid-cols-3 gap-4 items-end">
               <label className="text-sm font-semibold">Monthly budget: ₹{budget}
                 <input type="range" min="300" max="3000" step="100" value={budget} onChange={(e) => setBudget(Number(e.target.value))} className="w-full mt-2" /></label>
