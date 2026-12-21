@@ -38,6 +38,56 @@ function LineChart({ points }) {
   );
 }
 
+
+function useScrollY(){const[y,setY]=useState(0);useEffect(()=>{let raf;const f=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>setY(window.scrollY))};f();window.addEventListener("scroll",f,{passive:true});return()=>window.removeEventListener("scroll",f)},[]);return y}
+function Reveal({children,delay=0,className=""}){const ref=useRef();useEffect(()=>{const el=ref.current;const o=new IntersectionObserver(e=>e.forEach(x=>x.isIntersecting&&el.classList.add("in")),{threshold:.12});o.observe(el);return()=>o.disconnect()},[]);return <div ref={ref} className={`reveal ${className}`} style={{transitionDelay:delay+"ms"}}>{children}</div>}
+function Counter({to,suffix=""}){const[v,setV]=useState(0);const ref=useRef();useEffect(()=>{const o=new IntersectionObserver(e=>{if(e[0].isIntersecting){let t0;const step=t=>{t0=t0||t;const k=Math.min(1,(t-t0)/1400);setV(Math.round(to*(1-Math.pow(1-k,3))));if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step);o.disconnect()}},{threshold:.4});o.observe(ref.current);return()=>o.disconnect()},[to]);return <span ref={ref}>{v.toLocaleString("en-IN")}{suffix}</span>}
+function ScoreRing({value=0,size=150,label}){const r=(size-16)/2,c=2*Math.PI*r;return(<div className="ringwrap" style={{width:size,height:size}}>
+<svg width={size} height={size}><circle cx={size/2} cy={size/2} r={r} fill="none" stroke="rgba(15,118,110,.15)" strokeWidth="11"/>
+<circle className="ringbar" cx={size/2} cy={size/2} r={r} fill="none" stroke="url(#ggrad)" strokeWidth="11" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c-(Math.min(100,value||0)/100)*c}/>
+<defs><linearGradient id="ggrad"><stop offset="0%" stopColor="#0f766e"/><stop offset="100%" stopColor="#e7c65a"/></linearGradient></defs></svg>
+<div className="absolute text-center"><div className="text-4xl font-black serif">{value??"—"}</div><div className="text-[11px] font-bold opacity-60">{label||"/ 100"}</div></div></div>)}
+function Bottle({small}){return(<div className="bottle" style={small?{transform:"scale(.62)"}:undefined}><div className="bottle-cap"/><div className="bottle-neck"/>
+<div className="bottle-body"><div className="bottle-label"><div className="text-[10px] tracking-[.25em] font-black">GLOWTRACK</div>
+<div className="serif font-black text-lg leading-none">Glow Serum</div><div className="text-[10px] font-bold opacity-70">Niacinamide 10% · 30ml</div></div></div></div>)}
+function Jar(){return <div className="jar flex items-end justify-center pb-3"><span className="text-[10px] font-black tracking-[.2em] text-[#5c4708]">GLOW CREAM</span></div>}
+function Travellers({y}){const vh=typeof window!=="undefined"?window.innerHeight:800;const prog=Math.min(1,y/Math.max(1,document.documentElement.scrollHeight-vh));
+return(<>
+<div className="traveller hidden sm:block" style={{right:14,top:90,transform:`translateY(${prog*(vh-260)}px) rotate(${y*.14}deg)`}}><div className="drop"/></div>
+<div className="traveller hidden md:block" style={{left:12,top:120,transform:`translateY(${prog*(vh-320)}px) rotate(${-y*.1}deg)`}}><div className="leaf"/></div>
+<div className="traveller" style={{right:22,bottom:26,transform:`translateY(${-prog*180}px) rotate(${y*.2}deg) scale(.8)`}}><div className="orb" style={{width:34,height:34}}/></div>
+<div className="fixed left-0 top-0 h-[3px] z-50" style={{width:(prog*100)+"%",background:"linear-gradient(90deg,#0f766e,#e7c65a)"}}/>
+</>)}
+function tiltProps(){return{onMouseMove:e=>{const r=e.currentTarget.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;e.currentTarget.style.transform=`perspective(800px) rotateY(${x*10}deg) rotateX(${-y*10}deg) translateY(-4px)`},onMouseLeave:e=>{e.currentTarget.style.transform=""}}}
+
+
+function StoryScene({scrollY,onStart}){
+  const ref=useRef();let prog=0;
+  if(ref.current){const r=ref.current.parentElement.parentElement.getBoundingClientRect();const total=r.height-window.innerHeight;prog=Math.min(1,Math.max(0,-r.top/Math.max(1,total)))}
+  const ch=Math.min(3,Math.floor(prog*4));const local=(prog*4)%1;
+  const chapters=[
+    ["01 · Scan","Laser reads 4 face zones","Forehead, T-zone, cheeks, chin — each scored separately."],
+    ["02 · Score","Your Skin Health Score","Acne, spots, oiliness, pores and hydration in one number."],
+    ["03 · Routine","Budget routine, built for you","Morning and night steps inside your monthly budget."],
+    ["04 · Glow","Progress you can see","Weekly reports and before/after prove the glow."]];
+  return(<div ref={ref} className="absolute inset-0 text-white overflow-hidden">
+    <div className="absolute inset-0 opacity-30" style={{background:`radial-gradient(600px 340px at ${20+prog*60}% 30%,rgba(231,198,90,.55),transparent 65%)`}}/>
+    <div className="absolute left-[8%] bottom-10 preserve3d" style={{transform:`translateY(${(1-prog)*70}px) rotateY(${prog*300}deg) scale(${.85+prog*.3})`}}><Bottle/></div>
+    <div className="absolute right-[10%] top-12" style={{transform:`translateY(${prog*-60}px) rotate(${prog*160}deg)`}}><div className="drop"/></div>
+    <div className="absolute right-[22%] bottom-14" style={{transform:`translateY(${prog*-110}px) rotate(${-prog*120}deg)`}}><div className="leaf"/></div>
+    <div className="absolute left-[38%] top-10 orb" style={{width:52,height:52,transform:`translate(${prog*160}px,${prog*120}px)`}}/>
+    {ch===0&&<div className="scanline"/>}
+    <div className="absolute right-5 md:right-14 top-1/2 -translate-y-1/2 w-[62%] md:w-[46%]">
+      {chapters.map(([k,t,d],i)=>(<div key={k} className="chapter absolute right-0 top-1/2 w-full" style={{opacity:ch===i?1:0,transform:`translateY(calc(-50% + ${ch===i?0:36}px))`,pointerEvents:ch===i?"auto":"none"}}>
+        <p className="eyebrow !text-[#e7c65a]">{k}</p><h3 className="serif text-3xl md:text-5xl font-black mt-2 leading-tight">{t}</h3>
+        <p className="opacity-80 mt-3">{d}</p>
+        {i===1&&<div className="mt-4"><ScoreRing value={Math.round(40+local*38)} size={120}/></div>}
+        {i===3&&<button className="btn btn-gold mt-5" onClick={onStart}>Start my glow →</button>}
+      </div>))}
+    </div>
+    <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-2">{chapters.map((_,i)=>(<span key={i} className="h-2 rounded-full transition-all" style={{width:ch===i?34:10,background:ch===i?"#e7c65a":"rgba(255,255,255,.35)"}}/>))}</div>
+  </div>)}
+
 export default function App() {
   const [view, setView] = useState("home");
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("glowtrack_user") || "null"));
@@ -68,6 +118,9 @@ export default function App() {
   const [messages, setMessages] = useState([{ from: "bot", text: "Namaste! Ask me about pimples, oily skin, sunscreen, dark spots or budget routine. Gujarati ma pan puchhi shako." }]);
   const [admin, setAdmin] = useState(null);
   const [compare, setCompare] = useState(50);
+  const scrollY = useScrollY();
+  const [mouse, setMouse] = useState({x:0,y:0});
+  const [faq, setFaq] = useState(0);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
 
@@ -138,10 +191,12 @@ export default function App() {
   const first = reports[0], last = reports[reports.length - 1];
 
   return (
-    <div className="min-h-screen bg-[#fffaf0] dark:bg-slate-900 text-slate-800 dark:text-slate-100">
-      <header className="sticky top-0 z-20 backdrop-blur bg-white/80 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-700">
+    <div className="min-h-screen text-[#17332f] dark:text-teal-50">
+      <div className="ambient"><div className="blob" style={{width:420,height:420,background:"#e7c65a",top:-120,right:-80}}/><div className="blob" style={{width:380,height:380,background:"#15907f",top:"38%",left:-160,animationDelay:"-6s"}}/><div className="blob" style={{width:300,height:300,background:"#f4b7a5",bottom:-100,right:"22%",animationDelay:"-3s"}}/></div>
+      <div className="grain"/><Travellers y={scrollY}/>
+      <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#fff8ec]/75 dark:bg-[#0a1f1d]/80 border-b border-white/60 dark:border-white/10 shadow-[0_10px_40px_-20px_rgba(11,79,74,.5)]">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
-          <div className="text-2xl">✨</div>
+          <div className="w-11 h-11 rounded-2xl grid place-items-center text-xl text-white shadow-lg pulse-glow" style={{background:"linear-gradient(135deg,#0f766e,#c9a227)"}}>✨</div>
           <div className="font-extrabold text-lg leading-none">GlowTrack <span className="text-teal-700 dark:text-teal-300">AI</span>
             <div className="text-[11px] font-medium text-slate-500">Smart Skin Health Platform</div></div>
           <div className="ml-auto flex items-center gap-2">
@@ -162,49 +217,140 @@ export default function App() {
       {error && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-red-100 text-red-800 rounded-xl px-4 py-3 font-medium">{error} — is the backend running on port 5000?</div></div>}
       {notice && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-teal-100 text-teal-900 rounded-xl px-4 py-3 font-medium">{notice}</div></div>}
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
+      <main className="max-w-6xl mx-auto px-4 py-8 relative">
         {view === "home" && (
           <div>
-            <section className="grid md:grid-cols-2 gap-8 items-center">
-              <div>
-                <p className="font-bold text-teal-700 dark:text-teal-300 tracking-wide">AI SKINCARE, MADE FOR STUDENTS</p>
-                <h1 className="text-4xl md:text-6xl font-extrabold leading-tight mt-2">Know your skin.<br />Track your <span className="text-teal-700 dark:text-teal-300">glow.</span></h1>
-                <p className="mt-4 text-lg text-slate-600 dark:text-slate-300">Upload a selfie, get an AI skin score by face zone, a budget routine, ingredient safety checks and weekly progress tracking — in English and Gujarati.</p>
-                <div className="flex gap-3 mt-6">
-                  <button className="btn" onClick={() => needLogin("analyze")}>Analyse my skin</button>
-                  <button className="btn-ghost" onClick={() => needLogin("routine")}>Build my routine</button>
+            <section className="scene grid md:grid-cols-2 gap-10 items-center pt-4 md:pt-10"
+              onMouseMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();setMouse({x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.5})}}>
+              <div style={{transform:`translateY(${scrollY*-0.06}px)`}}>
+                <p className="eyebrow">✦ AI Skincare · Made for Students · Gujarati + English</p>
+                <h1 className="text-5xl md:text-7xl font-black leading-[1.02] mt-3">Know your skin.<br/>Track your <span className="grad-text italic">glow.</span></h1>
+                <p className="mt-5 text-lg opacity-75 max-w-lg">Upload a selfie, get an AI skin score by face zone, a budget routine, ingredient safety checks and weekly progress tracking — dermatologist-level guidance, student-level price.</p>
+                <div className="flex flex-wrap gap-3 mt-7">
+                  <button className="btn btn-gold text-base !px-7 !py-3.5" onClick={() => needLogin("analyze")}>✨ Analyse my skin</button>
+                  <button className="btn-ghost text-base !px-7 !py-3.5" onClick={() => needLogin("routine")}>Build my routine →</button>
                 </div>
-                <p className="text-xs text-slate-500 mt-4">Cosmetic guidance only — not a medical diagnosis. Severe skin issues: see a dermatologist.</p>
+                <div className="flex gap-8 mt-9">
+                  {[["12","AI modules"],["4","face zones"],["₹300","routines from"]].map(([n,l])=>(
+                    <div key={l}><div className="serif text-3xl font-black grad-text">{n}</div><div className="text-xs font-bold opacity-60">{l}</div></div>))}
+                </div>
+                <p className="text-xs opacity-55 mt-5">Cosmetic guidance only — not a medical diagnosis. Severe skin issues: see a dermatologist.</p>
               </div>
-              <div className="relative h-80">
-                <div className="floaty absolute left-6 top-4 w-40 h-56 rounded-[2rem] bg-gradient-to-b from-teal-600 to-teal-800 shadow-2xl flex flex-col items-center justify-center text-white">
-                  <div className="text-5xl">🧴</div><div className="font-bold mt-2">Glow Serum</div><div className="text-xs opacity-80">Niacinamide 10%</div>
+              <div className="relative h-[480px] preserve3d">
+                <div className="absolute left-1/2 top-8 preserve3d" style={{transform:`translateX(-70%) translateY(${scrollY*0.12+mouse.y*-18}px) rotateY(${mouse.x*34+scrollY*0.05}deg) rotateX(${mouse.y*-14}deg)`}}>
+                  <div className="floaty"><Bottle/></div>
                 </div>
-                <div className="card absolute right-2 top-10 w-56" style={{ animation: "floaty 6s ease-in-out infinite" }}>
-                  <div className="text-sm text-slate-500">Skin Health Score</div>
-                  <div className="text-4xl font-extrabold text-teal-700 dark:text-teal-300">78<span className="text-base text-slate-400">/100</span></div>
-                  <div className="space-y-2 mt-3"><Bar label="Hydration" value={72} /><Bar label="Oiliness" value={55} color="bg-amber-500" /><Bar label="Acne" value={22} color="bg-rose-500" /></div>
+                <div className="absolute right-0 bottom-16" style={{transform:`translateY(${scrollY*-0.14+mouse.y*14}px) rotate(${scrollY*0.04}deg)`}}><Jar/></div>
+                <div className="absolute left-2 top-6" style={{transform:`translateY(${scrollY*0.2}px) rotate(${scrollY*0.15}deg)`}}><div className="drop"/></div>
+                <div className="absolute right-6 top-2" style={{transform:`translateY(${scrollY*-0.1}px) rotate(${-scrollY*0.12}deg)`}}><div className="leaf"/></div>
+                <div className="absolute left-8 bottom-24 orb" style={{width:46,height:46,transform:`translateY(${scrollY*-0.18}px)`}}/>
+                <div className="card absolute right-0 top-16 w-60 tilt" {...tiltProps()} style={{transform:`translateY(${scrollY*-0.08}px)`}}>
+                  <div className="flex items-center gap-3"><ScoreRing value={78} size={92}/>
+                  <div><div className="text-xs font-bold opacity-60">SKIN HEALTH</div><div className="font-black">Combination</div><div className="text-xs text-teal-700 dark:text-teal-300 font-bold">▲ +6 this week</div></div></div>
+                  <div className="space-y-2 mt-3"><Bar label="Hydration" value={72}/><Bar label="Oiliness" value={55} color="bg-amber-500"/><Bar label="Acne" value={22} color="bg-rose-500"/></div>
                 </div>
-                <div className="card absolute left-16 bottom-0 w-52" style={{ animation: "floaty 7s ease-in-out infinite" }}>
-                  <b>☀️ UV Index 7 — High</b><p className="text-sm text-slate-500 mt-1">SPF 50 today, reapply every 3 hours.</p>
+                <div className="card absolute left-0 bottom-0 w-56 tilt" {...tiltProps()}>
+                  <b>☀️ UV Index 7 — High</b><p className="text-sm opacity-65 mt-1">SPF 50 today, reapply every 3 hours. Ahmedabad · 34°C</p>
                 </div>
               </div>
             </section>
 
-            <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-12">
-              {[["🤳", "AI Skin Analysis", "Selfie to skin score, acne, spots, oiliness and face-zone report."],
-                ["📈", "Progress Tracker", "Weekly reports, score graph and before/after comparison."],
-                ["🧪", "Ingredient Checker", "Paste a label, get safety score, flags and conflicts."],
-                ["💬", "Gujarati Chatbot", "Skincare answers in Gujarati and English, budget friendly."]]
-                .map(([icon, title, text]) => (
-                  <div key={title} className="card hover:-translate-y-1 transition"><div className="text-3xl">{icon}</div>
-                    <h3 className="font-bold mt-2">{title}</h3><p className="text-sm text-slate-500 mt-1">{text}</p></div>
-                ))}
+            <div className="mt-10 py-4 overflow-hidden rounded-full" style={{background:"linear-gradient(90deg,#0b4f4a,#0f766e,#0b4f4a)"}}>
+              <div className="marquee text-[#fff3c4] font-black tracking-wide text-sm">
+                {[0,1].map(k=><div key={k} className="flex gap-10 pr-10">{["AI SKIN SCORE ✦","FACE-ZONE REPORT ✦","BUDGET ROUTINE ✦","INGREDIENT SAFETY ✦","GUJARATI CHATBOT ✦","PROGRESS TRACKING ✦","DERMATOLOGIST BOOKING ✦"].map(t=><span key={t}>{t}</span>)}</div>)}
+              </div>
+            </div>
+
+            {/* Scroll story */}
+            <section className="mt-20">
+              <Reveal><p className="eyebrow text-center">Scroll the glow journey</p>
+              <h2 className="serif text-4xl md:text-5xl font-black text-center mt-2">One selfie. <span className="grad-text italic">Four chapters.</span></h2></Reveal>
+              <div className="relative mt-8" style={{height:"240vh"}}>
+                <div className="story-stage">
+                  <StoryScene scrollY={scrollY} onStart={()=>needLogin("analyze")}/>
+                </div>
+                <div id="storytrack" className="absolute inset-0 pointer-events-none"/>
+              </div>
             </section>
 
-            <section id="auth" className="card max-w-md mx-auto mt-12">
-              <h2 className="text-2xl font-extrabold">{isRegister ? "Create account" : "Login"}</h2>
-              <p className="text-sm text-slate-500 mt-1">Demo: demo@glowtrack.in / demo1234 (run backend seed first)</p>
+            <section className="mt-8">
+              <Reveal><p className="eyebrow">Everything in one platform</p>
+              <h2 className="serif text-4xl md:text-5xl font-black mt-2">12 modules. <span className="grad-text italic">Zero confusion.</span></h2></Reveal>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
+              {[["🤳","AI Skin Analysis","Selfie to skin score, acne, spots, oiliness and face-zone report.","analyze"],
+                ["📈","Progress Tracker","Weekly reports, score graph and before/after comparison.","progress"],
+                ["🧴","Budget Routine","Morning + night routine built around your pocket.","routine"],
+                ["🧪","Ingredient Checker","Paste a label, get safety score, flags and conflicts.","ingredients"],
+                ["🥗","Diet & Lifestyle","Water, sleep, stress — linked to your skin score.","diet"],
+                ["☀️","Weather / UV Advice","City-wise UV and sunscreen guidance for today.","weather"],
+                ["🩺","Dermatologists","Nearby doctors, fees, slots — book in one tap.","doctors"],
+                ["💬","Gujarati Chatbot","Skincare answers in Gujarati and English.","chat"]]
+                .map(([icon,title,text,go],i)=>(
+                  <Reveal key={title} delay={i*70}><button onClick={()=>needLogin(go)} className="card tilt text-left w-full h-full" {...tiltProps()}>
+                    <div className="text-4xl">{icon}</div><h3 className="font-black text-lg mt-3">{title}</h3>
+                    <p className="text-sm opacity-65 mt-1">{text}</p><div className="font-black text-teal-700 dark:text-[#e7c65a] mt-3 text-sm">Open →</div>
+                  </button></Reveal>))}
+              </div>
+            </section>
+
+            <section className="grid md:grid-cols-3 gap-4 mt-16">
+              {[["1","Upload a selfie","Clear daylight photo — no filters needed."],
+                ["2","AI reads your skin","Score, zones, acne, spots, oiliness, hydration."],
+                ["3","Follow & glow","Budget routine + weekly tracking shows real progress."]]
+                .map(([n,t,d],i)=>(<Reveal key={n} delay={i*100}><div className="card h-full">
+                  <div className="serif text-6xl font-black grad-text">{n}</div><h3 className="font-black text-xl mt-2">{t}</h3><p className="opacity-65 mt-1">{d}</p></div></Reveal>))}
+            </section>
+
+            <section className="grid md:grid-cols-3 gap-4 mt-10 text-center">
+              {[[12400,"+","skin analyses"],["32","%","avg. acne reduction in 4 weeks"],[4800,"+","students glowing"]].map(([n,s,l])=>(
+                <Reveal key={l}><div className="card"><div className="serif text-5xl font-black grad-text"><Counter to={n} suffix={s}/></div><div className="font-bold opacity-65 mt-1">{l}</div></div></Reveal>))}
+            </section>
+
+            <section className="grid md:grid-cols-3 gap-4 mt-10">
+              {[["Priya · Ahmedabad","My acne score dropped in 3 weeks. The ₹500 routine actually fits my pocket money.","⭐⭐⭐⭐⭐"],
+                ["Dhruv · Gandhinagar","Gujarati chatbot is genius. Mummy also uses it for her dark spots.","⭐⭐⭐⭐⭐"],
+                ["Sneha · Surat","Ingredient checker saved me from a harsh serum. Safety score is so clear.","⭐⭐⭐⭐⭐"]]
+                .map(([n,t,st],i)=>(<Reveal key={n} delay={i*90}><div className="card tilt h-full" {...tiltProps()}>
+                  <div>{st}</div><p className="mt-2 opacity-80">“{t}”</p><div className="font-black mt-3">{n}</div></div></Reveal>))}
+            </section>
+
+            <section className="mt-16">
+              <Reveal><h2 className="serif text-4xl font-black text-center">Simple pricing</h2></Reveal>
+              <div className="grid md:grid-cols-3 gap-4 mt-8 items-stretch">
+                {[["Free","₹0","AI analysis · score · basic routine",false],["Pro","₹199/mo","Unlimited reports · ingredient checker · priority chat",true],["Clinic","₹999/mo","Doctor dashboard · patient reports · admin tools",false]]
+                .map(([n,pr,d,hot],i)=>(<Reveal key={n} delay={i*90}><div className="card tilt h-full text-center" {...tiltProps()} style={hot?{background:"linear-gradient(160deg,#0b4f4a,#0f766e)",color:"#fff"}:undefined}>
+                  {hot&&<div className="text-xs font-black tracking-widest text-[#e7c65a]">MOST LOVED</div>}
+                  <div className="font-black text-lg mt-1">{n}</div><div className="serif text-5xl font-black my-2">{pr}</div>
+                  <p className="text-sm opacity-75">{d}</p>
+                  <button className={hot?"btn btn-gold mt-5":"btn mt-5"} onClick={()=>document.getElementById("auth")?.scrollIntoView({behavior:"smooth"})}>Start {n}</button>
+                </div></Reveal>))}
+              </div>
+            </section>
+
+            <section className="max-w-3xl mx-auto mt-16">
+              <Reveal><h2 className="serif text-4xl font-black text-center">Questions, answered</h2></Reveal>
+              <div className="space-y-3 mt-8">
+              {[["Is this a medical diagnosis?","No. GlowTrack AI gives cosmetic guidance only. For medical concerns, book a dermatologist from the app."],
+                ["Does it work in Gujarati?","Yes — the chatbot answers in Gujarati and English, like 'Pimple mate shu karvu?'"],
+                ["What does the routine cost?","Routines are generated inside your budget, starting under ₹300/month."],
+                ["Is my selfie stored?","Reports are saved to your account so progress tracking works. You control your account."]]
+                .map(([q,a],i)=>(<Reveal key={q} delay={i*60}><div className="card !p-0 overflow-hidden">
+                  <button className="w-full text-left px-5 py-4 font-black flex justify-between" onClick={()=>setFaq(faq===i?-1:i)}>{q}<span>{faq===i?"−":"+"}</span></button>
+                  {faq===i&&<p className="px-5 pb-5 opacity-75 bubble-in">{a}</p>}</div></Reveal>))}
+              </div>
+            </section>
+
+            <section id="auth" className="mt-16 grid md:grid-cols-2 rounded-[36px] overflow-hidden shadow-2xl">
+              <div className="relative p-10 text-white overflow-hidden" style={{background:"linear-gradient(160deg,#0b4f4a,#062b28)"}}>
+                <div className="absolute -right-8 -bottom-10 opacity-90" style={{transform:`rotate(${scrollY*0.03}deg) translateY(${scrollY*-0.03}px)`}}><Bottle small/></div>
+                <p className="eyebrow !text-[#e7c65a]">Welcome back</p>
+                <h2 className="serif text-4xl font-black mt-2">Your glow<br/><span className="italic text-[#e7c65a]">is waiting.</span></h2>
+                <p className="opacity-80 mt-3 max-w-xs">Login to see your score, routine streak and weekly progress.</p>
+                <div className="mt-8"><ScoreRing value={78} size={110}/></div>
+              </div>
+              <div className="card !rounded-none">
+              <h2 className="text-2xl font-black serif">{isRegister ? "Create account" : "Login"}</h2>
+              <p className="text-sm opacity-60 mt-1">Demo: demo@glowtrack.in / demo1234</p>
               <form onSubmit={submitAuth} className="space-y-3 mt-4">
                 {isRegister && <input className="input" placeholder="Full name" value={authForm.name} onChange={(e) => setAuthForm({ ...authForm, name: e.target.value })} required />}
                 <input className="input" type="email" placeholder="Email" value={authForm.email} onChange={(e) => setAuthForm({ ...authForm, email: e.target.value })} required />
@@ -213,20 +359,22 @@ export default function App() {
                   <input className="input" placeholder="City" value={authForm.city} onChange={(e) => setAuthForm({ ...authForm, city: e.target.value })} />
                   <input className="input" type="number" placeholder="Monthly budget ₹" value={authForm.budget} onChange={(e) => setAuthForm({ ...authForm, budget: Number(e.target.value) })} />
                 </div>}
-                <button className="btn w-full">{isRegister ? "Register" : "Login"}</button>
+                <button className="btn btn-gold w-full !py-3.5 text-base">{isRegister ? "Register" : "Login →"}</button>
               </form>
-              <button className="text-teal-700 dark:text-teal-300 font-semibold text-sm mt-3" onClick={() => setIsRegister(!isRegister)}>
+              <button className="text-teal-700 dark:text-[#e7c65a] font-bold text-sm mt-3" onClick={() => setIsRegister(!isRegister)}>
                 {isRegister ? "Already have an account? Login" : "New here? Create account"}
               </button>
+              </div>
             </section>
           </div>
         )}
+
 
         {view === "dashboard" && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Namaste, {user?.name} 👋</h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="card"><div className="text-sm text-slate-500">Skin Score</div><div className="text-4xl font-extrabold text-teal-700 dark:text-teal-300">{latest?.skinScore ?? "—"}</div><div className="text-sm">{latest?.skinType || "Run analysis"}</div></div>
+              <div className="card flex items-center gap-4 tilt" {...tiltProps()}><ScoreRing value={latest?.skinScore ?? 0} size={104}/><div><div className="text-sm font-bold opacity-60">SKIN SCORE</div><div className="font-black text-lg">{latest?.skinType || "Run analysis"}</div></div></div>
               <div className="card"><div className="text-sm text-slate-500">Reports</div><div className="text-4xl font-extrabold">{reports.length}</div><div className="text-sm">weekly tracking</div></div>
               <div className="card"><div className="text-sm text-slate-500">Routine Streak</div><div className="text-4xl font-extrabold">🔥 {routine?.streak || 0}</div><div className="text-sm">days</div></div>
               <div className="card"><div className="text-sm text-slate-500">Weather</div><div className="text-2xl font-extrabold">{weather ? `${weather.tempC}°C · UV ${weather.uvIndex}` : "—"}</div><div className="text-sm">{weather?.city}</div></div>
@@ -252,9 +400,13 @@ export default function App() {
               <input ref={fileRef} type="file" accept="image/*" className="input mt-4" onChange={(e) => {
                 const f = e.target.files?.[0]; if (f) setPreview(URL.createObjectURL(f));
               }} />
-              {preview && <img src={preview} alt="Selfie preview" className="mt-4 rounded-2xl max-h-72 mx-auto" />}
+              {preview ? <div className="scanwrap mt-4 max-w-xs mx-auto"><img src={preview} alt="Selfie preview" className="rounded-2xl max-h-80 w-full object-cover"/>
+                {analyzing && <><div className="scanline"/>{[[22,30],[50,22],[78,30],[35,48],[65,48],[50,62],[50,80]].map(([x,y],i)=>(<span key={i} className="meshdot" style={{left:x+"%",top:y+"%",animationDelay:(i*0.18)+"s"}}/>))}</>}
+                </div> : <div className="scanwrap mt-4 h-56 grid place-items-center" style={{background:"linear-gradient(160deg,rgba(15,118,110,.14),rgba(201,162,39,.18))"}}>
+                <div className="text-center"><div className="text-6xl floaty">🤳</div><div className="font-bold opacity-60 mt-2">Your selfie preview appears here</div></div>
+                {analyzing && <div className="scanline"/>}</div>}
               <button className="btn w-full mt-4" disabled={analyzing} onClick={runAnalysis}>{analyzing ? "Scanning face…" : "Analyse my skin"}</button>
-              {analyzing && <div className="mt-3 h-2 rounded bg-slate-200 overflow-hidden"><div className="h-full w-2/3 bg-teal-600 animate-pulse" /></div>}
+              {analyzing && <div className="mt-3 h-3 rounded-full overflow-hidden shimmer" style={{backgroundColor:"rgba(15,118,110,.35)"}}/>}
             </div>
             <div className="card">
               <h3 className="font-bold text-lg">Face-zone report</h3>
@@ -334,8 +486,7 @@ export default function App() {
               }}>Check safety</button></div>
             <div className="card"><h3 className="font-bold text-lg">Result</h3>
               {ingResult ? <div className="mt-2 space-y-3">
-                <div className="text-5xl font-extrabold" style={{ color: ingResult.safetyScore >= 75 ? "#0f766e" : ingResult.safetyScore >= 50 ? "#d97706" : "#e11d48" }}>
-                  {ingResult.safetyScore}<span className="text-base text-slate-400">/100</span></div>
+                <ScoreRing value={ingResult.safetyScore} size={130} label="SAFETY"/>
                 <p className="font-bold">{ingResult.verdict}</p>
                 {!!ingResult.good?.length && <p>✅ Good: {ingResult.good.join(", ")}</p>}
                 {(ingResult.flagged || []).map((f) => <p key={f.ingredient}>⚠️ <b className="capitalize">{f.ingredient}</b> — {f.reason}</p>)}
@@ -424,7 +575,7 @@ export default function App() {
               </div></div>
             <div className="space-y-3 mt-4 max-h-96 overflow-y-auto pr-1">
               {messages.map((m, i) => (
-                <div key={i} className={`max-w-[85%] px-4 py-2.5 rounded-2xl ${m.from === "me" ? "ml-auto bg-teal-700 text-white" : "bg-slate-100 dark:bg-slate-700"}`}>{m.text}</div>
+                <div key={i} className={`bubble-in max-w-[85%] px-4 py-2.5 rounded-2xl shadow ${m.from === "me" ? "ml-auto bg-teal-700 text-white" : "bg-slate-100 dark:bg-slate-700"}`}>{m.text}</div>
               ))}
             </div>
             <div className="flex flex-wrap gap-2 mt-4">
@@ -459,7 +610,7 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 dark:border-slate-700 py-6 text-center text-sm text-slate-500">
+      <footer className="relative mt-10 py-10 text-center text-sm opacity-80" style={{background:"linear-gradient(160deg,rgba(11,79,74,.12),rgba(201,162,39,.14))"}}>
         GlowTrack AI · Final-year project · Group G4203 · Mentor: Vaishali Patel · React + Node.js + Express + MongoDB
         <div className="text-xs mt-1">Cosmetic guidance only, not medical diagnosis.</div>
       </footer>
