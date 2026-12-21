@@ -284,6 +284,7 @@ function reminderText(info){
 // ---------- Live weather / UV (Open-Meteo, free, no key) ----------
 function uvLevel(uv){ return uv>=8?["Very High","#c0392b"]:uv>=6?["High","#e67e22"]:uv>=3?["Moderate","#d4a017"]:["Low","#15907f"]; }
 function uvAdviceText(uv,uvMax){
+  if(uv<1) return "UV is near zero right now (evening/night). Tomorrow's peak UV is "+(uvMax??"-")+" — plan SPF 50 before you step out.";
   const peak=Math.max(uv,uvMax||0);
   if(peak>=8) return "Very high UV: SPF 50, reapply every 2 hours, avoid direct sun 11 AM-4 PM, hat + water.";
   if(peak>=6) return "High UV today: SPF 50, reapply every 3 hours, avoid direct sun 12-4 PM, carry water.";
