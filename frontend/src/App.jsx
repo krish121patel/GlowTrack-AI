@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./api.js";
 import { heroImg, serumImg, authImg } from "./assets.js";
+import { INDIA_CITIES, POPULAR_CITIES } from "./cities.js";
 
 const VIEWS = [
   ["home", "Home"], ["dashboard", "Dashboard"], ["analyze", "AI Analysis"],
@@ -156,6 +157,49 @@ function Pricing({onStart}){
       </div>)})}
   </div></>)}
 
+function CitySearch({value,onChange}){
+  const [open,setOpen]=useState(false);
+  const [query,setQuery]=useState("");
+  const [hi,setHi]=useState(0);
+  const wrapRef=useRef(null);
+  const q=query.trim().toLowerCase();
+  const popular=POPULAR_CITIES.map(n=>INDIA_CITIES.find(c=>c.city===n)).filter(Boolean);
+  const matches=q?INDIA_CITIES.filter(c=>(c.city+", "+c.state).toLowerCase().includes(q))
+    .sort((a,b)=>(b.city.toLowerCase().startsWith(q)?1:0)-(a.city.toLowerCase().startsWith(q)?1:0)).slice(0,60)
+    :popular;
+  useEffect(()=>{
+    const close=e=>{if(wrapRef.current&&!wrapRef.current.contains(e.target))setOpen(false)};
+    document.addEventListener("mousedown",close);document.addEventListener("touchstart",close);
+    return()=>{document.removeEventListener("mousedown",close);document.removeEventListener("touchstart",close)};
+  },[]);
+  function select(c){onChange(c.city);setQuery("");setOpen(false)}
+  function onKey(e){
+    if(e.key==="ArrowDown"){e.preventDefault();setOpen(true);setHi(h=>Math.min(h+1,matches.length-1))}
+    else if(e.key==="ArrowUp"){e.preventDefault();setHi(h=>Math.max(h-1,0))}
+    else if(e.key==="Enter"){e.preventDefault();if(open&&matches[hi])select(matches[hi]);else if(query.trim()){onChange(query.trim());setQuery("");setOpen(false)}}
+    else if(e.key==="Escape")setOpen(false);
+  }
+  return(<div className="relative" ref={wrapRef}>
+    <span className="city-search-icon" aria-hidden="true">🔍</span>
+    <input className="input !pl-11 !pr-10" type="text" autoComplete="off" role="combobox" aria-expanded={open}
+      aria-label="Search your city" placeholder="Search your city — all India"
+      value={open?query:value}
+      onFocus={()=>{setOpen(true);setQuery("");setHi(0)}}
+      onChange={e=>{setQuery(e.target.value);setOpen(true);setHi(0);onChange(e.target.value)}}
+      onKeyDown={onKey}/>
+    <button type="button" aria-label="Show city list" className="city-chevron" onClick={()=>setOpen(o=>!o)}>▾</button>
+    {open&&(<div className="city-dropdown" role="listbox" aria-label="Cities of India">
+      <div className="city-dropdown-head">{q?matches.length+" matching cities":"Popular cities"} · Search from {INDIA_CITIES.length}+ cities across India</div>
+      {matches.map((c,i)=>(<button type="button" key={c.city+"|"+c.state} role="option" aria-selected={i===hi}
+        className={"city-option"+(i===hi?" city-option-hi":"")+(value===c.city?" city-option-sel":"")}
+        onMouseEnter={()=>setHi(i)} onClick={()=>select(c)}>
+        <span>📍 {c.city}</span><small>{c.state}</small></button>))}
+      {q&&matches.length===0&&<div className="city-empty">No city found for “{query.trim()}”</div>}
+      {q&&<button type="button" className="city-option city-use-typed" onClick={()=>{onChange(query.trim());setQuery("");setOpen(false)}}>
+        <span>Use “{query.trim()}”</span><small>typed city</small></button>}
+    </div>)}
+  </div>)}
+
 export default function App() {
   const [view, setView] = useState("home");
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("glowtrack_user") || "null"));
@@ -193,6 +237,7 @@ export default function App() {
   const [faq, setFaq] = useState(0);
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
+  useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
 
   async function loadAll() {
     if (!localStorage.getItem("glowtrack_token")) return;
@@ -284,19 +329,21 @@ export default function App() {
       </header>
 
       {user && menuOpen && (
-        <div className="fixed inset-0 z-[60]">
-          <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setMenuOpen(false)} />
-          <aside className="absolute right-0 top-0 h-full w-[300px] max-w-[85vw] p-5 overflow-y-auto shadow-2xl bubble-in" style={{background:"linear-gradient(170deg,#fff8ec,#f3e8cf)"}}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3"><LogoMark size={40}/><div><div className="font-black text-lg text-[#17332f]">{user.name}</div><div className="text-xs text-slate-500">{user.email}</div></div></div>
+        <div className="drawer-root">
+          <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />
+          <aside className="drawer-panel" aria-label="All features menu">
+            <div className="drawer-head">
+              <div className="flex items-center gap-3 min-w-0"><LogoMark size={40}/><div className="min-w-0"><div className="font-black text-lg text-[#17332f] truncate">{user.name}</div><div className="text-xs text-slate-500 truncate">{user.email}</div></div></div>
               <button aria-label="Close menu" className="icon-action" onClick={() => setMenuOpen(false)}>✕</button>
             </div>
-            <nav className="mt-6 space-y-2">
+            <nav className="drawer-nav">
               {VIEWS.filter(([k]) => k !== "admin" || user.role === "admin").map(([key, label]) => (
-                <button key={key} onClick={() => go(key)} className={`w-full text-left px-4 py-3 rounded-2xl font-bold transition ${view === key ? "text-white shadow-lg" : "bg-white/70 text-[#17332f] hover:translate-x-1"}`} style={view === key ? {background:"linear-gradient(135deg,#0f766e,#0b4f4a)"} : undefined}>{label}</button>
+                <button key={key} onClick={() => go(key)} className={`drawer-item ${view === key ? "drawer-item-active" : ""}`}>{label}</button>
               ))}
-              <button onClick={logout} className="w-full text-left px-4 py-3 rounded-2xl font-bold bg-red-50 text-red-700">Logout</button>
             </nav>
+            <div className="drawer-foot">
+              <button onClick={logout} className="drawer-logout">⏻ Logout</button>
+            </div>
           </aside>
         </div>
       )}
@@ -465,7 +512,7 @@ export default function App() {
                   <button type="button" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(!showPw)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 grid place-items-center rounded-full hover:bg-teal-700/10 text-lg">{showPw ? "🙈" : "👁️"}</button>
                 </div>
-                {view === "signup" && <select className="input" value={authForm.city} onChange={(e) => setAuthForm({ ...authForm, city: e.target.value })} aria-label="Your city">{["Ahmedabad","Gandhinagar","Mumbai","Surat","Vadodara","Rajkot"].map(c=><option key={c}>{c}</option>)}</select>}
+                {view === "signup" && <CitySearch value={authForm.city} onChange={(city) => setAuthForm(f => ({ ...f, city }))} />}
                 <button className="btn btn-gold w-full !py-3.5 text-base" disabled={authLoading}>{authLoading ? "Please wait…" : view === "signup" ? "Create account" : "Login →"}</button>
               </form>
               {view === "login" && <button className="w-full text-center text-sm font-bold opacity-70 mt-4" onClick={() => setAuthForm({ ...authForm, email: "demo@glowtrack.in", password: "demo1234" })}>Use demo account</button>}
@@ -717,7 +764,7 @@ export default function App() {
         )}
       </main>
 
-      {user && <>
+      {user && !menuOpen && <>
         <button aria-label="Open assistant" className="fab" onClick={()=>go("chat")}>💬<span className="fab-dot"/></button>
         <nav className="bottom-nav" aria-label="Main">
           {[["home","⌂","Home"],["analyze","◎","Analyze"],["dashboard","▦","Dashboard"],["routine","🌿","Routine"],["chat","💬","Assistant"]].map(([k,ic,l])=>(
