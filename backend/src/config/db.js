@@ -8,13 +8,14 @@ if (!cached) cached = global.__glowtrackMongoose = { promise: null };
 
 async function connectDB() {
   if (mongoose.connection.readyState === 1) return mongoose.connection;
-  if (!process.env.MONGO_URI) {
+  const mongoUri = process.env.MONGO_URI || process.env.MONGO_URL;
+  if (!mongoUri) {
     throw new Error("MONGO_URI is not set. Add it in Vercel Project Settings > Environment Variables (or backend/.env locally).");
   }
   if (!cached.promise) {
     mongoose.set("bufferCommands", false);
     cached.promise = mongoose
-      .connect(process.env.MONGO_URI, {
+      .connect(mongoUri, {
         serverSelectionTimeoutMS: 8000,
         maxPoolSize: 5,
       })
