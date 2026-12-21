@@ -137,7 +137,7 @@ function Testimonials(){
     <div className="flex gap-2">{data.map((_,k)=>(<button key={k} aria-label={"Testimonial "+(k+1)} onClick={()=>setI(k)} className="rounded-full transition-all" style={{width:i===k?26:9,height:9,background:i===k?"#c2913b":"rgba(12,79,71,.25)"}}/>))}</div>
     <button className="icon-btn" aria-label="Next testimonial" onClick={()=>setI((i+1)%data.length)}>›</button>
   </div></div>)}
-function Pricing({onStart}){
+function Pricing({onStart,currentPlan}){
   const [yearly,setYearly]=useState(false);
   const plans=[
    ["Free",0,"forever",["AI skin analysis","Skin Health Score","Basic budget routine","Weekly progress graph"],false],
@@ -153,7 +153,7 @@ function Pricing({onStart}){
         <div className="font-extrabold text-lg mt-1">{n}</div>
         <div className="price">₹{shown}<small> /{per}</small></div>
         <ul>{feats.map(f=>(<li key={f}><span className="text-[#c2913b]">✓</span>{f}</li>))}</ul>
-        <button className={hot?"btn btn-gold w-full":"btn w-full"} onClick={onStart}>Start {n}</button>
+        <button className={hot?"btn btn-gold w-full":"btn w-full"} onClick={()=>onStart(n,yearly?"yearly":"monthly")}>{currentPlan===n?"✓ Current plan":"Start "+n}</button>
       </div>)})}
   </div></>)}
 
@@ -165,7 +165,7 @@ function CitySearch({value,onChange}){
   const q=query.trim().toLowerCase();
   const popular=POPULAR_CITIES.map(n=>INDIA_CITIES.find(c=>c.city===n)).filter(Boolean);
   const matches=q?INDIA_CITIES.filter(c=>(c.city+", "+c.state).toLowerCase().includes(q))
-    .sort((a,b)=>(b.city.toLowerCase().startsWith(q)?1:0)-(a.city.toLowerCase().startsWith(q)?1:0)).slice(0,60)
+    .sort((a,b)=>(b.city.toLowerCase().startsWith(q)?1:0)-(a.city.toLowerCase().startsWith(q)?1:0)).slice(0,200)
     :popular;
   useEffect(()=>{
     const close=e=>{if(wrapRef.current&&!wrapRef.current.contains(e.target))setOpen(false)};
@@ -189,7 +189,7 @@ function CitySearch({value,onChange}){
       onKeyDown={onKey}/>
     <button type="button" aria-label="Show city list" className="city-chevron" onClick={()=>setOpen(o=>!o)}>▾</button>
     {open&&(<div className="city-dropdown" role="listbox" aria-label="Cities of India">
-      <div className="city-dropdown-head">{q?matches.length+" matching cities":"Popular cities"} · Search from {INDIA_CITIES.length}+ cities across India</div>
+      <div className="city-dropdown-head">{q?(matches.length>=200?"200+ matching cities — keep typing to narrow":matches.length+" matching cities"):"Popular cities"} · Search from {INDIA_CITIES.length}+ cities across India</div>
       {matches.map((c,i)=>(<button type="button" key={c.city+"|"+c.state} role="option" aria-selected={i===hi}
         className={"city-option"+(i===hi?" city-option-hi":"")+(value===c.city?" city-option-sel":"")}
         onMouseEnter={()=>setHi(i)} onClick={()=>select(c)}>
@@ -235,6 +235,7 @@ export default function App() {
   const scrollY = useScrollY();
   const [mouse, setMouse] = useState({x:0,y:0});
   const [faq, setFaq] = useState(0);
+  const [checkout, setCheckout] = useState(null); // {plan,billing,amount,orderId,method,stage,paymentId}
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
@@ -249,7 +250,7 @@ export default function App() {
       setLatest(l); setReports(r || []); setRoutine(rt); setDietLogs(d || []); setAppointments(a || []);
     } catch (e) { /* backend may be off; landing still works */ }
   }
-  useEffect(() => { loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {}); }, [user]);
+  useEffect(() => { if(user) api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{}); loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {}); }, [user]);
   useEffect(() => { api(`/api/products?maxPrice=${maxPrice}`).then(setProducts).catch(() => setProducts([])); }, [maxPrice]);
 
   function fail(e) { setError(e.message); setTimeout(() => setError(""), 5000); }
@@ -273,10 +274,45 @@ export default function App() {
     setUser(null); setView("home"); setMenuOpen(false);
   }
   function needLogin(next) {
-    if (!user) { setView("login"); ok("Please login first to use this feature."); return false; }
-    setView(next); setMenuOpen(false); return true;
+    if (!user) { setView("login"); setMenuOpen(false); window.scrollTo({top:0}); ok("Please login first to use this feature."); return false; }
+    setView(next); setMenuOpen(false); window.scrollTo({top:0}); return true;
   }
-  function go(v){ setView(v); setMenuOpen(false); window.scrollTo({top:0,behavior:"smooth"}); }
+  function go(v){ if(user&&(v==="login"||v==="signup")) v="dashboard"; setView(v); setMenuOpen(false); window.scrollTo({top:0,behavior:"smooth"}); }
+  function applyPlanUser(u){ setUser(u); localStorage.setItem("glowtrack_user",JSON.stringify(u)); }
+  async function startPlan(plan,billing="monthly"){
+    if(!user){ setView("login"); window.scrollTo({top:0}); ok("Please login first, then choose your plan."); return; }
+    if(plan==="Free"){
+      try{ const d=await api("/api/payments/demo-activate",{method:"POST",body:{plan:"Free",billing,method:"Free"}}); applyPlanUser(d.user); go("dashboard"); ok("Free plan active. Welcome to GlowTrack AI!"); }
+      catch(e){ // Razorpay-configured servers reject demo endpoint; Free needs no payment
+        go("dashboard"); ok("Free plan active. Welcome to GlowTrack AI!"); }
+      return;
+    }
+    try{
+      const d=await api("/api/payments/create-order",{method:"POST",body:{plan,billing}});
+      if(d.mode==="razorpay"){
+        await new Promise((res,rej)=>{ if(window.Razorpay) return res(); const sc=document.createElement("script"); sc.src="https://checkout.razorpay.com/v1/checkout.js"; sc.onload=res; sc.onerror=rej; document.body.appendChild(sc); });
+        const rzp=new window.Razorpay({key:d.keyId,amount:d.order.amount,currency:d.order.currency,name:"GlowTrack AI",description:plan+" plan ("+billing+")",order_id:d.order.id,
+          prefill:{name:user.name,email:user.email},theme:{color:"#0b4f4a"},
+          handler:async(resp)=>{ try{ const v=await api("/api/payments/verify",{method:"POST",body:resp}); applyPlanUser(v.user); go("dashboard"); ok("🎉 "+plan+" plan activated! Payment "+v.paymentId); }catch(e){ fail(e); } },
+          modal:{ondismiss:()=>ok("Payment cancelled. Your plan was not changed.")}});
+        rzp.on("payment.failed",()=>fail(new Error("Payment failed. Please try again.")));
+        rzp.open();
+      } else {
+        setCheckout({plan,billing,amount:d.amount,orderId:d.order.id,method:"UPI",stage:"pay",paymentId:""});
+      }
+    }catch(e){ fail(e); }
+  }
+  async function payDemo(){
+    if(!checkout) return;
+    setCheckout(c=>({...c,stage:"processing"}));
+    const started=Date.now();
+    try{
+      const d=await api("/api/payments/demo-activate",{method:"POST",body:{plan:checkout.plan,billing:checkout.billing,method:checkout.method,orderId:checkout.orderId}});
+      await new Promise(r=>setTimeout(r,Math.max(0,1600-(Date.now()-started))));
+      applyPlanUser(d.user);
+      setCheckout(c=>({...c,stage:"success",paymentId:d.paymentId}));
+    }catch(e){ setCheckout(c=>({...c,stage:"pay"})); fail(e); }
+  }
 
   async function runAnalysis() {
     if (!needLogin("analyze")) return;
@@ -333,7 +369,7 @@ export default function App() {
           <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />
           <aside className="drawer-panel" aria-label="All features menu">
             <div className="drawer-head">
-              <div className="flex items-center gap-3 min-w-0"><LogoMark size={40}/><div className="min-w-0"><div className="font-black text-lg text-[#17332f] truncate">{user.name}</div><div className="text-xs text-slate-500 truncate">{user.email}</div></div></div>
+              <div className="flex items-center gap-3 min-w-0"><LogoMark size={40}/><div className="min-w-0"><div className="font-black text-lg text-[#17332f] truncate">{user.name}</div><div className="text-xs text-slate-500 truncate">{user.email}</div><span className="plan-badge">{user.plan||"Free"} plan</span></div></div>
               <button aria-label="Close menu" className="icon-action" onClick={() => setMenuOpen(false)}>✕</button>
             </div>
             <nav className="drawer-nav">
@@ -469,7 +505,7 @@ export default function App() {
             <section className="block">
               <div className="sec-head"><span className="eyebrow-pill">✦ Pricing</span>
                 <h2 className="sec-h2">Start free. <span className="gold-i">Upgrade when you glow.</span></h2></div>
-              <Pricing onStart={()=>go("signup")}/>
+              <Pricing currentPlan={user?.plan} onStart={startPlan}/>
             </section>
 
             <section className="block max-w-3xl mx-auto">
@@ -526,7 +562,7 @@ export default function App() {
 
         {view === "dashboard" && user && (
           <div className="space-y-6">
-            <h2 className="text-3xl font-extrabold">Namaste, {user?.name} 👋</h2>
+            <h2 className="text-3xl font-extrabold">Namaste, {user?.name} 👋 <span className="plan-badge align-middle">{user?.plan||"Free"} plan{user?.planExpiresAt?" · till "+new Date(user.planExpiresAt).toLocaleDateString("en-IN"):""}</span></h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="card flex items-center gap-4 tilt" {...tiltProps()}><ScoreRing value={latest?.skinScore ?? 0} size={104}/><div><div className="text-sm font-bold opacity-60">SKIN SCORE</div><div className="font-black text-lg">{latest?.skinType || "Run analysis"}</div></div></div>
               <div className="card"><div className="text-sm text-slate-500">Reports</div><div className="text-4xl font-extrabold">{reports.length}</div><div className="text-sm">weekly tracking</div></div>
@@ -763,6 +799,43 @@ export default function App() {
           </div>
         )}
       </main>
+      {checkout && (
+        <div className="pay-overlay" role="dialog" aria-label="Razorpay demo checkout">
+          <div className="pay-modal">
+            <div className="pay-head"><LogoMark size={40}/><div className="flex-1"><b>GlowTrack AI</b><div className="text-xs opacity-70">{checkout.plan} plan · {checkout.billing}</div></div>
+              <div className="text-right"><b className="text-xl">₹{checkout.amount.toLocaleString("en-IN")}</b><div className="text-[11px] opacity-70">Order {checkout.orderId.slice(0,18)}…</div></div>
+              {checkout.stage==="pay"&&<button aria-label="Close checkout" className="icon-action" onClick={()=>{setCheckout(null);ok("Payment cancelled. Your plan was not changed.")}}>✕</button>}</div>
+            <div className="pay-demo-tag">Razorpay Demo / Test Mode — no real money will be charged</div>
+            {checkout.stage==="success" ? (
+              <div className="text-center py-8 px-5">
+                <div className="pay-success-tick">✓</div>
+                <h3 className="text-2xl font-extrabold mt-4">Payment successful!</h3>
+                <p className="opacity-70 mt-2">{checkout.plan} plan is now active on your account.</p>
+                <p className="text-sm mt-3 break-all">Payment ID: <b>{checkout.paymentId}</b></p>
+                <button className="btn btn-gold w-full mt-6 !py-3.5" onClick={()=>{setCheckout(null);go("dashboard");ok("🎉 "+checkout.plan+" plan activated!")}}>Go to dashboard →</button>
+              </div>
+            ) : checkout.stage==="processing" ? (
+              <div className="text-center py-12 px-5">
+                <div className="pay-spinner"/>
+                <h3 className="text-xl font-extrabold mt-5">Processing payment…</h3>
+                <p className="opacity-65 text-sm mt-2">Do not press back or refresh</p>
+              </div>
+            ) : (<div className="px-5 py-5">
+              <div className="pay-methods">
+                {[["UPI","📱"],["Card","💳"],["Netbanking","🏦"]].map(([m,ic])=>(
+                  <button key={m} className={checkout.method===m?"on":""} onClick={()=>setCheckout(c=>({...c,method:m}))}><span className="text-2xl">{ic}</span>{m}</button>))}
+              </div>
+              {checkout.method==="UPI"&&<><label className="pay-label">UPI ID (test)</label><input className="input" defaultValue="success@razorpay" readOnly/></>}
+              {checkout.method==="Card"&&<><label className="pay-label">Card number (test)</label><input className="input" defaultValue="4111 1111 1111 1111" readOnly/>
+                <div className="grid grid-cols-2 gap-3 mt-3"><input className="input" defaultValue="12/28" readOnly aria-label="Expiry"/><input className="input" defaultValue="123" readOnly aria-label="CVV"/></div></>}
+              {checkout.method==="Netbanking"&&<><label className="pay-label">Bank (test)</label><input className="input" defaultValue="HDFC Bank — Test" readOnly/></>}
+              <button className="btn btn-gold w-full mt-6 !py-4 text-base" onClick={payDemo}>Pay ₹{checkout.amount.toLocaleString("en-IN")}</button>
+              <p className="text-center text-xs opacity-55 mt-3">🔒 Secured by Razorpay · Demo checkout for presentation</p>
+            </div>)}
+          </div>
+        </div>
+      )}
+
 
       {user && !menuOpen && <>
         <button aria-label="Open assistant" className="fab" onClick={()=>go("chat")}>💬<span className="fab-dot"/></button>

@@ -11,6 +11,9 @@ const userSchema = new mongoose.Schema(
     skinType: String,
     budget: { type: Number, default: 1000 },
     role: { type: String, enum: ["user", "admin"], default: "user" },
+    plan: { type: String, enum: ["Free","Pro","Clinic"], default: "Free" },
+    planBilling: { type: String, enum: ["monthly","yearly"], default: "monthly" },
+    planExpiresAt: Date,
   },
   { timestamps: true }
 );

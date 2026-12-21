@@ -121,3 +121,20 @@ _Add screenshots here after running locally (landing, dashboard, analysis, progr
 ## Notes
 - Never commit `.env` files or API keys.
 - Weather and dermatologist data are mock/demo data.
+
+## Payments (Razorpay)
+Plan buttons (Free / Pro ₹199/mo / Clinic ₹999/mo, yearly = 25% off) use
+Razorpay. Without keys, a clearly-labelled **Demo / Test Mode** checkout runs
+and the plan + payment record are saved in MongoDB (`payments` collection,
+`plan`/`planExpiresAt` on the user) — ideal for showing sir.
+
+To switch to the real Razorpay **test** popup:
+1. Create a free account at razorpay.com → Settings → API Keys → generate
+   **Test** keys (`rzp_test_...`).
+2. In Vercel → Project → Settings → Environment Variables add
+   `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (Production + Preview).
+3. Redeploy. Checkout now opens the real Razorpay popup; the backend creates
+   the order (`POST /api/payments/create-order`) and verifies the signature
+   (`POST /api/payments/verify`) before activating the plan.
+   Test payment: UPI `success@razorpay` or card `4111 1111 1111 1111`.
+Never commit real keys to GitHub.

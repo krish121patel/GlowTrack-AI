@@ -75,6 +75,7 @@ app.use("/api", async (req, res, next) => {
 });
 
 app.use("/api/auth", require("./routes/authRoutes"));
+app.use("/api/payments", require("./routes/paymentRoutes"));
 app.use("/api/skin", require("./routes/skinRoutes"));
 app.use("/api", require("./routes/miscRoutes"));
 
