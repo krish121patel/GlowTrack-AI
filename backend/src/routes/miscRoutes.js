@@ -30,12 +30,23 @@ router.get("/ingredients/history", auth, async (req, res) => {
   res.json(await IngredientCheck.find({ user: req.user.id }).sort({ createdAt: -1 }).limit(20));
 });
 
-// Diet / lifestyle
+// Diet / lifestyle — per-day upsert so re-saving today updates, not duplicates
+const DIET_FIELDS = ["waterGlasses","sleepHours","oilyFood","sugar","dairy","junkFood","alcoholSmoking","newPimple","stress","mood","exerciseMins","screenHours","impactScore","note"];
 router.post("/diet", auth, async (req, res) => {
-  res.status(201).json(await DietLog.create({ user: req.user.id, ...req.body }));
+  try {
+    const body = {};
+    DIET_FIELDS.forEach(k => { if (req.body[k] !== undefined) body[k] = req.body[k]; });
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(req.body.day || "") ? req.body.day : new Date().toISOString().slice(0, 10);
+    const log = await DietLog.findOneAndUpdate(
+      { user: req.user.id, day },
+      { $set: { ...body, date: new Date() }, $setOnInsert: { user: req.user.id, day } },
+      { new: true, upsert: true }
+    );
+    res.status(201).json(log);
+  } catch (e) { res.status(500).json({ message: e.message }); }
 });
 router.get("/diet", auth, async (req, res) => {
-  res.json(await DietLog.find({ user: req.user.id }).sort({ createdAt: -1 }).limit(30));
+  res.json(await DietLog.find({ user: req.user.id }).sort({ createdAt: -1 }).limit(60));
 });
 
 // Products (public, budget filter)
@@ -48,16 +59,37 @@ router.get("/products", async (req, res) => {
   res.json(await Product.find(q).sort({ price: 1 }));
 });
 
-// Weather / UV advice (mock data, clearly labelled; swap with OpenWeather API later)
-router.get("/weather", (req, res) => {
-  const city = req.query.city || "Ahmedabad";
-  const uv = 7;
-  res.json({
-    city, tempC: 34, humidity: 42, uvIndex: uv, source: "mock",
-    advice: uv >= 6
-      ? "High UV today: SPF 50, reapply every 3 hours, avoid direct sun 12-4 PM, carry water."
-      : "Moderate UV: SPF 30+ is enough, reapply if outdoors long.",
-  });
+// Weather / UV — live from Open-Meteo (free, no key). Frontend normally
+// fetches Open-Meteo directly with device geolocation; this endpoint is the
+// city fallback and keeps the same response shape.
+function uvAdvice(uv) {
+  if (uv >= 8) return "Very high UV: SPF 50, reapply every 2 hours, avoid direct sun 11 AM-4 PM, hat + water.";
+  if (uv >= 6) return "High UV today: SPF 50, reapply every 3 hours, avoid direct sun 12-4 PM, carry water.";
+  if (uv >= 3) return "Moderate UV: SPF 30+ is enough, reapply if outdoors long.";
+  return "Low UV right now: SPF 30 in the morning still protects against pigmentation.";
+}
+router.get("/weather", async (req, res) => {
+  const city = String(req.query.city || "Ahmedabad").slice(0, 60);
+  try {
+    let lat = parseFloat(req.query.lat), lon = parseFloat(req.query.lon), place = city;
+    if (!isFinite(lat) || !isFinite(lon)) {
+      const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&country=IN&name=" + encodeURIComponent(city))).json();
+      const hit = g.results && g.results[0];
+      if (!hit) return res.status(404).json({ message: "City not found" });
+      lat = hit.latitude; lon = hit.longitude; place = hit.name;
+    }
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code&hourly=uv_index&forecast_days=1&timezone=auto`;
+    const d = await (await fetch(url)).json();
+    const hour = new Date(d.current.time).getHours();
+    const uvNow = d.hourly?.uv_index?.[hour] ?? 0;
+    const uvMax = Math.max(...(d.hourly?.uv_index || [0]));
+    res.json({
+      city: place, tempC: Math.round(d.current.temperature_2m), humidity: d.current.relative_humidity_2m,
+      uvIndex: Math.round(uvNow * 10) / 10, uvMax: Math.round(uvMax * 10) / 10,
+      weatherCode: d.current.weather_code, source: "live", updatedAt: d.current.time,
+      advice: uvAdvice(Math.max(uvNow, uvMax >= 6 ? uvMax : uvNow)),
+    });
+  } catch (e) { res.status(502).json({ message: "Live weather unavailable right now" }); }
 });
 
 // Dermatologists + booking

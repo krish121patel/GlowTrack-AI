@@ -13,10 +13,10 @@ async function activate(userId, plan, billing){
 }
 router.use(auth);
 router.get("/me", async (req,res)=>{
-  const user = await User.findById(req.user.id).select("name email role plan planBilling planExpiresAt");
+  const user = await User.findById(req.user.id).select("name email city role plan planBilling planExpiresAt reminderEnabled reminderSnoozedUntil");
   if(!user) return res.status(404).json({message:"User not found"});
   const payments = await Payment.find({user:req.user.id}).sort({createdAt:-1}).limit(10);
-  res.json({ user:{id:user._id,name:user.name,email:user.email,role:user.role,plan:user.plan||"Free",planBilling:user.planBilling,planExpiresAt:user.planExpiresAt}, payments, razorpayConfigured: !!(process.env.RAZORPAY_KEY_ID&&process.env.RAZORPAY_KEY_SECRET) });
+  res.json({ user:{id:user._id,name:user.name,email:user.email,role:user.role,plan:user.plan||"Free",planBilling:user.planBilling,planExpiresAt:user.planExpiresAt,city:user.city,reminderEnabled:user.reminderEnabled!==false,reminderSnoozedUntil:user.reminderSnoozedUntil||null}, payments, razorpayConfigured: !!(process.env.RAZORPAY_KEY_ID&&process.env.RAZORPAY_KEY_SECRET) });
 });
 router.post("/create-order", async (req,res)=>{
   try{

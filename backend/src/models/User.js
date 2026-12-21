@@ -14,6 +14,8 @@ const userSchema = new mongoose.Schema(
     plan: { type: String, enum: ["Free","Pro","Clinic"], default: "Free" },
     planBilling: { type: String, enum: ["monthly","yearly"], default: "monthly" },
     planExpiresAt: Date,
+    reminderEnabled: { type: Boolean, default: true },
+    reminderSnoozedUntil: Date,
   },
   { timestamps: true }
 );

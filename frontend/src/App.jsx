@@ -266,6 +266,107 @@ function ChecklistCard({steps,checklist,onToggle,onWater,compact,saveState}){
   </div>);
 }
 
+// ---------- Weekly analysis reminder ----------
+function nextAnalysisInfo(reports){
+  if(!reports?.length) return {state:"first",days:null,due:null,last:null};
+  const last=new Date(reports[reports.length-1].createdAt);
+  const due=new Date(last.getTime()+7*864e5);
+  const startOfDay=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x};
+  const days=Math.round((startOfDay(due)-startOfDay(new Date()))/864e5);
+  return {state:days>0?"upcoming":days===0?"due":"overdue",days,due,last};
+}
+function reminderText(info){
+  if(info.state==="first") return "Take your first skin analysis to start weekly tracking.";
+  if(info.state==="upcoming") return `Next analysis due in ${info.days} day${info.days===1?"":"s"} (${info.due.toLocaleDateString("en-IN",{day:"numeric",month:"short"})}).`;
+  if(info.state==="due") return "Your weekly skin analysis is due today.";
+  return `Weekly analysis overdue by ${Math.abs(info.days)} day${Math.abs(info.days)===1?"":"s"} — a fresh selfie keeps your progress honest.`;
+}
+// ---------- Live weather / UV (Open-Meteo, free, no key) ----------
+function uvLevel(uv){ return uv>=8?["Very High","#c0392b"]:uv>=6?["High","#e67e22"]:uv>=3?["Moderate","#d4a017"]:["Low","#15907f"]; }
+function uvAdviceText(uv,uvMax){
+  const peak=Math.max(uv,uvMax||0);
+  if(peak>=8) return "Very high UV: SPF 50, reapply every 2 hours, avoid direct sun 11 AM-4 PM, hat + water.";
+  if(peak>=6) return "High UV today: SPF 50, reapply every 3 hours, avoid direct sun 12-4 PM, carry water.";
+  if(peak>=3) return "Moderate UV: SPF 30+ is enough, reapply if outdoors long.";
+  return "Low UV right now: SPF 30 in the morning still protects against pigmentation.";
+}
+const WMO={0:"Clear sky",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Foggy",48:"Foggy",51:"Light drizzle",53:"Drizzle",55:"Drizzle",61:"Light rain",63:"Rain",65:"Heavy rain",71:"Snow",80:"Rain showers",81:"Rain showers",82:"Heavy showers",95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"};
+async function fetchLiveWeather(lat,lon,place){
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code&hourly=uv_index&forecast_days=1&timezone=auto`;
+  const d=await (await fetch(url)).json();
+  const hour=new Date(d.current.time).getHours();
+  const uvNow=d.hourly?.uv_index?.[hour]??0;
+  const uvMax=Math.max(...(d.hourly?.uv_index||[0]));
+  return {city:place||"Your location",tempC:Math.round(d.current.temperature_2m),humidity:d.current.relative_humidity_2m,
+    uvIndex:Math.round(uvNow*10)/10,uvMax:Math.round(uvMax*10)/10,condition:WMO[d.current.weather_code]||"",
+    source:"live",updatedAt:new Date(),advice:uvAdviceText(uvNow,uvMax),lat,lon};
+}
+async function reversePlace(lat,lon){
+  try{
+    const d=await (await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)).json();
+    return d.city||d.locality||d.principalSubdivision||"Your location";
+  }catch(e){ return "Your location"; }
+}
+async function weatherForCity(city){
+  const g=await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&country=IN&name="+encodeURIComponent(city))).json();
+  const hit=g.results&&g.results[0];
+  if(!hit) throw new Error("City not found");
+  return fetchLiveWeather(hit.latitude,hit.longitude,hit.name);
+}
+// ---------- Diet skin-impact engine ----------
+function skinImpact(d){
+  let score=50; const why=[];
+  const water=d.waterGlasses??0;
+  if(water>=8){score+=14;why.push(["💧","Hydration goal hit — skin stays plump and less flaky."])}
+  else if(water>=6){score+=8}else if(water>=4){score+=2}else{score-=10;why.push(["💧","Low water today — expect dull, tight skin tomorrow. Aim 8 glasses."])}
+  const sleep=d.sleepHours??7;
+  if(sleep>=7.5){score+=14;why.push(["😴","Great sleep — overnight repair is when skin actually rebuilds."])}
+  else if(sleep>=6.5){score+=7}else if(sleep>=5.5){score-=4}else{score-=12;why.push(["😴","Under 5.5h sleep raises cortisol — breakouts and dark circles follow."])}
+  const stress=d.stress??3;
+  if(stress<=2){score+=8}else if(stress===3){score+=2}else if(stress===4){score-=7;why.push(["🧠","High stress spikes oil production — a 10-min walk genuinely helps skin."])}
+  else{score-=13;why.push(["🧠","Stress 5/5 — your skin feels it first. Breathe, walk, sleep early tonight."])}
+  if(d.oilyFood){score-=9;why.push(["🍟","Oily/fried food today — watch for a pimple in 1-2 days; note it in the trigger diary."])}
+  if(d.sugar){score-=8;why.push(["🍬","High sugar glycation dulls glow and feeds acne bacteria."])}
+  if(d.dairy){score-=5;why.push(["🥛","Dairy triggers chin/jaw acne in many people — your diary will confirm if you're one."])}
+  if(d.junkFood){score-=7;why.push(["🍔","Junk food = salt + refined oil — puffiness and clogged pores tomorrow."])}
+  if(d.alcoholSmoking){score-=10;why.push(["🚭","Alcohol/smoking dehydrates skin and slows healing of marks."])}
+  const ex=d.exerciseMins??0;
+  if(ex>=30){score+=9;why.push(["🏃","30+ min movement boosts circulation — that post-workout glow is real."])}
+  else if(ex>=15){score+=5}else if(ex===0){score-=3}
+  const scr=d.screenHours??0;
+  if(scr>=9){score-=5;why.push(["📱","9h+ screen time usually means late sleep + touching your face."])}
+  if(d.mood==="great"||d.mood==="good")score+=3;
+  if(d.mood==="low"||d.mood==="stressed")score-=3;
+  if((water<5)&&(stress>=4))why.push(["⚠️","Low water + high stress = dullness risk tomorrow. Two glasses now, lights out by 11."]);
+  if(d.newPimple)why.push(["🔴","New pimple logged — check yesterday's food/stress in your history to spot the trigger."]);
+  score=Math.max(2,Math.min(98,Math.round(score)));
+  const verdict=score>=80?"Glow day 🌟":score>=65?"Skin-friendly day":score>=50?"Mixed day — small fixes, big glow":score>=35?"Skin is stressed today":"Damage-control day";
+  return {score,verdict,why:why.slice(0,4)};
+}
+function triggerInsights(logs){
+  const out=[]; const withPimple=logs.filter(l=>l.newPimple);
+  const factors=[["oilyFood","oily/fried food"],["sugar","high sugar"],["dairy","dairy"],["junkFood","junk food"]];
+  for(const [k,label] of factors){
+    const hits=withPimple.filter(l=>l[k]).length;
+    if(withPimple.length>=2&&hits>=2) out.push(`🔍 Pimples often follow ${label} days: ${hits} of your last ${withPimple.length} breakout logs had it.`);
+  }
+  const lowSleep=withPimple.filter(l=>(l.sleepHours??7)<6.5).length;
+  if(withPimple.length>=2&&lowSleep>=2) out.push(`🔍 ${lowSleep} of ${withPimple.length} breakout days came with under 6.5h sleep — sleep is your trigger.`);
+  const highStress=withPimple.filter(l=>(l.stress??3)>=4).length;
+  if(withPimple.length>=2&&highStress>=2) out.push(`🔍 Stress 4-5/5 on ${highStress} of ${withPimple.length} breakout days.`);
+  if(!out.length) out.push("🔍 Log a few more days (especially pimple days) and GlowTrack will spot your personal acne triggers here.");
+  return out.slice(0,3);
+}
+function MiniBars({data,color="#0f766e",unit=""}){
+  const max=Math.max(1,...data.map(d=>d.v));
+  return(<div className="flex items-end gap-2 h-24 mt-3">{data.map((d,i)=>(
+    <div key={i} className="flex-1 flex flex-col items-center gap-1 min-w-0">
+      <span className="text-[11px] font-black">{d.v}{unit}</span>
+      <div className="w-full rounded-t-lg transition-all" style={{height:Math.max(6,(d.v/max)*58)+"px",background:color,opacity:.45+.55*(d.v/max)}}/>
+      <span className="text-[10px] opacity-60 font-bold">{d.label}</span>
+    </div>))}</div>);
+}
+
 export default function App() {
   const [view, setView] = useState("home");
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("glowtrack_user") || "null"));
@@ -286,7 +387,9 @@ export default function App() {
   const fileRef = useRef();
   const [ing, setIng] = useState({ productName: "My Serum", ingredientsText: "Aqua, Niacinamide, Glycerin, Fragrance, Alcohol Denat, Hyaluronic Acid" });
   const [ingResult, setIngResult] = useState(null);
-  const [diet, setDiet] = useState({ waterGlasses: 6, sleepHours: 7, oilyFood: false, sugar: false, stress: 3 });
+  const [diet, setDiet] = useState({ waterGlasses: 6, sleepHours: 7, oilyFood: false, sugar: false, dairy: false, junkFood: false, alcoholSmoking: false, newPimple: false, stress: 3, mood: "good", exerciseMins: 20, screenHours: 5 });
+  const [dietSaving, setDietSaving] = useState(false);
+  const [weatherState, setWeatherState] = useState("idle"); // idle|locating|live|city|denied|error
   const [dietLogs, setDietLogs] = useState([]);
   const [weather, setWeather] = useState(null);
   const [doctors, setDoctors] = useState([]);
@@ -321,6 +424,7 @@ export default function App() {
   const isAdmin = user?.role === "admin";
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
+  useEffect(() => { if(view==="diet" && checklist) setDiet(d=>({...d,waterGlasses:checklist.waterGlasses??d.waterGlasses})); }, [view]);
   useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
 
   async function loadAll() {
@@ -332,6 +436,8 @@ export default function App() {
         api("/api/routine/checklist?date="+localDateStr()).catch(()=>null),
       ]);
       setLatest(l); setReports(r || []); setRoutine(rt); setDietLogs(d || []); setAppointments(a || []);
+      const todayLog=(d||[]).find(x=>x.day===localDateStr());
+      if(todayLog) setDiet(prev=>({...prev,...todayLog}));
       // Never let a (re)fetch overwrite newer local edits that are still saving.
       if(!ckDirtyRef.current && ckSeqRef.current===0){
         const initial = ck || (()=>{ try{ return JSON.parse(localStorage.getItem("glowtrack_checklist_"+localDateStr())||"null"); }catch(e){ return null; } })();
@@ -345,7 +451,7 @@ export default function App() {
     if(loadedForRef.current===uid) return; // same user object refresh must not refetch/overwrite
     loadedForRef.current=uid;
     if(user.role !== "admin") api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{});
-    loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {});
+    loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); initWeather(user);
   }, [user]);
   useEffect(() => { api(`/api/products?maxPrice=${maxPrice}`).then(setProducts).catch(() => setProducts([])); }, [maxPrice]);
   async function loadAdmin(silent) {
@@ -506,6 +612,79 @@ export default function App() {
     if(reachedGoal) ok("8 glasses done — hydration goal complete. 💧");
   }
 
+  // ----- Live weather / UV -----
+  function cacheWeather(w){ try{localStorage.setItem("glowtrack_weather",JSON.stringify({...w,at:Date.now()}))}catch(e){} }
+  function cachedWeather(){
+    try{ const c=JSON.parse(localStorage.getItem("glowtrack_weather")||"null");
+      if(c && Date.now()-c.at<15*60e3) return {...c,updatedAt:new Date(c.updatedAt)}; }catch(e){}
+    return null;
+  }
+  async function weatherByCity(city){
+    try{ const w=await weatherForCity(city||"Ahmedabad"); setWeather(w); setWeatherState("city"); cacheWeather(w); }
+    catch(e){ try{ const w=await api("/api/weather?city="+encodeURIComponent(city||"Ahmedabad")); setWeather({...w,updatedAt:new Date()}); setWeatherState("city"); }catch(e2){ setWeatherState("error"); } }
+  }
+  function useLiveLocation(){
+    if(!navigator.geolocation){ setWeatherState("denied"); weatherByCity(user?.city); return; }
+    setWeatherState("locating");
+    navigator.geolocation.getCurrentPosition(async pos=>{
+      try{
+        const {latitude,longitude}=pos.coords;
+        const place=await reversePlace(latitude,longitude);
+        const w=await fetchLiveWeather(latitude,longitude,place);
+        setWeather(w); setWeatherState("live"); cacheWeather(w); ok("📍 Live weather for "+place);
+      }catch(e){ setWeatherState("error"); weatherByCity(user?.city); }
+    },()=>{ setWeatherState("denied"); ok("Location permission denied — showing your signup city weather."); weatherByCity(user?.city); },
+    {timeout:10000,maximumAge:15*60e3});
+  }
+  async function initWeather(u){
+    const c=cachedWeather();
+    if(c){ setWeather(c); setWeatherState(c.source==="live"?"live":"city"); return; }
+    // Auto-use live location only if permission was already granted (no surprise prompt)
+    try{
+      const perm=await navigator.permissions?.query({name:"geolocation"});
+      if(perm?.state==="granted"){ useLiveLocation(); return; }
+    }catch(e){}
+    weatherByCity(u?.city||"Ahmedabad");
+  }
+  // ----- Weekly analysis reminder -----
+  const analysisInfo=nextAnalysisInfo(reports);
+  const reminderSnoozed=user?.reminderSnoozedUntil && new Date(user.reminderSnoozedUntil)>new Date();
+  const reminderOn=user?.reminderEnabled!==false && !reminderSnoozed;
+  const reminderDue=reminderOn && user && !isAdmin && (analysisInfo.state!=="upcoming");
+  useEffect(()=>{
+    if(!reminderDue || typeof Notification==="undefined" || Notification.permission!=="granted") return;
+    const key="glowtrack_reminded_"+localDateStr();
+    if(localStorage.getItem(key)) return;
+    try{ new Notification("GlowTrack AI — weekly analysis",{body:reminderText(analysisInfo)}); localStorage.setItem(key,"1"); }catch(e){}
+  },[reminderDue,reports.length]);
+  async function saveReminderPrefs(patch){
+    const next={...user,...patch}; setUser(next); localStorage.setItem("glowtrack_user",JSON.stringify(next));
+    try{ await api("/api/auth/me",{method:"PATCH",body:patch}); }catch(e){ /* local pref kept */ }
+  }
+  async function enableNotifications(){
+    if(typeof Notification==="undefined"){ ok("This browser does not support notifications."); return; }
+    const perm=await Notification.requestPermission();
+    if(perm==="granted"){ saveReminderPrefs({reminderEnabled:true}); ok("🔔 Weekly analysis reminders on."); }
+    else ok("Notifications blocked — the in-app reminder banner will still show.");
+  }
+  function snoozeReminder(){
+    const until=new Date(Date.now()+864e5).toISOString();
+    saveReminderPrefs({reminderSnoozedUntil:until}); ok("Reminder snoozed for 1 day.");
+  }
+  // ----- Diet save (water synced with checklist) -----
+  async function saveDiet(){
+    setDietSaving(true);
+    try{
+      const impact=skinImpact(diet);
+      const saved=await api("/api/diet",{method:"POST",body:{...diet,day:localDateStr(),impactScore:impact.score}});
+      setDietLogs(prev=>[saved,...prev.filter(x=>x.day!==saved.day&&x._id!==saved._id)]);
+      // keep checklist water in sync with diet water
+      const ckWater=ckBase().waterGlasses||0;
+      if(diet.waterGlasses!==ckWater) updateChecklist(b=>({...b,waterGlasses:Math.max(0,Math.min(12,diet.waterGlasses))}));
+      ok(`Saved. Today's Skin Impact Score: ${impact.score}/100 — ${impact.verdict}`);
+    }catch(e){ fail(e); } finally{ setDietSaving(false); }
+  }
+
   async function sendChat(text) {
     const msg = (text || chatInput).trim();
     if (!msg) return;
@@ -573,6 +752,16 @@ export default function App() {
       )}
       {error && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-red-100 text-red-800 rounded-xl px-4 py-3 font-medium">{error} — is the backend running on port 5000?</div></div>}
       {notice && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-teal-100 text-teal-900 rounded-xl px-4 py-3 font-medium">{notice}</div></div>}
+      {reminderDue && view!=="analyze" && (
+        <div className="max-w-6xl mx-auto px-4 mt-4"><div className="reminder-banner">
+          <span className="text-2xl">📸</span>
+          <div className="flex-1 min-w-0"><b>Weekly skin analysis {analysisInfo.state==="first"?"":analysisInfo.state==="due"?"due today":"overdue"}</b>
+            <div className="text-sm opacity-85">{reminderText(analysisInfo)}</div></div>
+          <button className="btn btn-gold shrink-0" onClick={()=>needLogin("analyze")}>Analyse now</button>
+          <button className="pill shrink-0" onClick={snoozeReminder}>Snooze 1 day</button>
+        </div></div>
+      )}
+
 
       <main className="max-w-6xl mx-auto px-4 py-8 relative" style={user&&!isAdmin?{paddingBottom:160}:undefined}>
         {view === "home" && !isAdmin && (
@@ -742,7 +931,27 @@ export default function App() {
               <div className="card flex items-center gap-4 tilt" {...tiltProps()}><ScoreRing value={latest?.skinScore ?? 0} size={104}/><div><div className="text-sm font-bold opacity-60">SKIN SCORE</div><div className="font-black text-lg">{latest?.skinType || "Run analysis"}</div></div></div>
               <div className="card"><div className="text-sm text-slate-500">Reports</div><div className="text-4xl font-extrabold">{reports.length}</div><div className="text-sm">weekly tracking</div></div>
               <div className="card"><div className="text-sm text-slate-500">Routine Streak</div><div className="text-4xl font-extrabold">🔥 {checklist?.streak ?? routine?.streak ?? 0}</div><div className="text-sm">days</div></div>
-              <div className="card"><div className="text-sm text-slate-500">Weather</div><div className="text-2xl font-extrabold">{weather ? `${weather.tempC}°C · UV ${weather.uvIndex}` : "—"}</div><div className="text-sm">{weather?.city}</div></div>
+              <div className="card"><div className="text-sm text-slate-500">Weather {weatherState==="live"&&<span className="live-badge">● LIVE</span>}</div>
+                <div className="text-2xl font-extrabold">{weather ? `${weather.tempC}°C · UV ${weather.uvIndex}` : weatherState==="locating"?"Locating…":"—"}</div>
+                <div className="text-sm">{weather?.city}{weather?` · UV ${uvLevel(weather.uvIndex)[0]}`:""}</div>
+                <button className="pill mt-2" onClick={useLiveLocation}>📍 Use my live location</button></div>
+            </div>
+
+            <div className="card reminder-card">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="text-4xl">🗓️</div>
+                <div className="flex-1 min-w-[220px]">
+                  <h3 className="font-extrabold text-lg">Weekly analysis reminder</h3>
+                  <p className="text-sm opacity-80">{reminderText(analysisInfo)}{analysisInfo.last?` Last analysis: ${analysisInfo.last.toLocaleDateString("en-IN",{day:"numeric",month:"short"})}.`:""}</p>
+                  <p className="text-xs opacity-60 mt-1">{user?.reminderEnabled===false?"Reminders are off.":reminderSnoozed?"Snoozed until tomorrow.":"Reminders on — we'll nudge you every week."}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button className="btn btn-gold" onClick={()=>setView("analyze")}>Analyse now</button>
+                  {typeof Notification!=="undefined" && Notification.permission!=="granted" && <button className="btn-ghost" onClick={enableNotifications}>🔔 Enable notifications</button>}
+                  {reminderDue && <button className="btn-ghost" onClick={snoozeReminder}>Snooze 1 day</button>}
+                  <button className="btn-ghost" onClick={()=>saveReminderPrefs({reminderEnabled:user?.reminderEnabled===false})}>{user?.reminderEnabled===false?"Turn reminders on":"Turn off"}</button>
+                </div>
+              </div>
             </div>
             {latest && <div className="card"><h3 className="font-bold text-lg mb-3">Latest report {latest.source === "sample" && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded-full">sample mode</span>}</h3>
               <div className="grid sm:grid-cols-2 gap-4">
@@ -791,6 +1000,14 @@ export default function App() {
         {view === "progress" && user && !isAdmin && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Progress Tracker</h2>
+            <div className="card reminder-card"><div className="flex flex-wrap items-center gap-4">
+              <div className="text-4xl">🗓️</div>
+              <div className="flex-1 min-w-[220px]"><h3 className="font-extrabold text-lg">Weekly schedule</h3>
+              <p className="text-sm opacity-80">{reminderText(analysisInfo)}</p>
+              <p className="text-xs opacity-60 mt-1">Same light, same angle, every 7 days — that's how before/after stays honest.{analysisInfo.due?` Next due: ${analysisInfo.due.toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"})}.`:""}</p></div>
+              <button className="btn btn-gold" onClick={()=>setView("analyze")}>Analyse now</button>
+              {typeof Notification!=="undefined" && Notification.permission!=="granted" && <button className="btn-ghost" onClick={enableNotifications}>🔔 Enable notifications</button>}
+            </div></div>
             <div className="card"><h3 className="font-bold mb-2">Skin score over time</h3>
               <LineChart points={reports.map((r) => r.skinScore)} />
               <p className="text-sm text-slate-500">{reports.length} report(s) saved in MongoDB.</p></div>
@@ -863,43 +1080,135 @@ export default function App() {
           </div>
         )}
 
-        {view === "diet" && user && !isAdmin && (
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="card"><h2 className="text-2xl font-extrabold">Diet & Lifestyle Log</h2>
-              <div className="space-y-4 mt-4">
-                <label className="block text-sm font-semibold">Water glasses today: {diet.waterGlasses}
-                  <input type="range" min="0" max="15" value={diet.waterGlasses} onChange={(e) => setDiet({ ...diet, waterGlasses: Number(e.target.value) })} className="w-full" /></label>
-                <label className="block text-sm font-semibold">Sleep hours: {diet.sleepHours}
-                  <input type="range" min="3" max="10" value={diet.sleepHours} onChange={(e) => setDiet({ ...diet, sleepHours: Number(e.target.value) })} className="w-full" /></label>
-                <label className="flex gap-2 items-center"><input type="checkbox" checked={diet.oilyFood} onChange={(e) => setDiet({ ...diet, oilyFood: e.target.checked })} /> Ate oily / fried food</label>
-                <label className="flex gap-2 items-center"><input type="checkbox" checked={diet.sugar} onChange={(e) => setDiet({ ...diet, sugar: e.target.checked })} /> High sugar today</label>
-                <label className="block text-sm font-semibold">Stress (1-5): {diet.stress}
-                  <input type="range" min="1" max="5" value={diet.stress} onChange={(e) => setDiet({ ...diet, stress: Number(e.target.value) })} className="w-full" /></label>
-                <button className="btn w-full" onClick={async () => {
-                  try { await api("/api/diet", { method: "POST", body: diet }); await loadAll(); ok("Log saved. Skin tip: 8 glasses water + 7h sleep helps glow."); } catch (e) { fail(e); }
-                }}>Save today's log</button>
-              </div></div>
+        {view === "diet" && user && !isAdmin && (() => {
+          const impact=skinImpact(diet);
+          const last7=[...dietLogs].slice(0,7).reverse();
+          const dayLabel=d=>new Date(d.day||d.createdAt).toLocaleDateString("en-IN",{weekday:"short"});
+          const avg=(k)=>last7.length?Math.round(last7.reduce((a,x)=>a+(x[k]||0),0)/last7.length*10)/10:0;
+          const toggle=(k,label,icon)=>(<button type="button" key={k} onClick={()=>setDiet({...diet,[k]:!diet[k]})} className={`diet-toggle ${diet[k]?"diet-toggle-on":""}`}>{icon} {label}</button>);
+          return (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-3xl font-extrabold">Diet & Lifestyle</h2>
+              <p className="opacity-70 mt-1">Your skin keeps receipts. Log 30 seconds a day — GlowTrack connects food, sleep and stress to your breakouts and glow.</p>
+            </div>
+            <div className="grid md:grid-cols-5 gap-6">
+              <div className="card md:col-span-2 text-center">
+                <div className="text-sm font-black tracking-widest opacity-60">TODAY'S SKIN IMPACT SCORE</div>
+                <div className="flex justify-center my-3"><ScoreRing value={impact.score} size={160} label="/ 100"/></div>
+                <div className="text-xl font-extrabold">{impact.verdict}</div>
+                <div className="text-left mt-4 space-y-2">
+                  {impact.why.map(([icon,text],i)=>(<p key={i} className="text-sm"><span className="mr-1">{icon}</span>{text}</p>))}
+                  {!impact.why.length && <p className="text-sm opacity-70">Balanced day so far. Keep water and sleep on track tonight.</p>}
+                </div>
+              </div>
+              <div className="card md:col-span-3">
+                <h3 className="font-extrabold text-lg">⚡ Quick log — today</h3>
+                <div className="space-y-4 mt-4">
+                  <label className="block text-sm font-semibold">💧 Water glasses: {diet.waterGlasses} / 8 <span className="opacity-50 font-normal">(synced with routine checklist)</span>
+                    <input type="range" min="0" max="12" value={diet.waterGlasses} onChange={(e)=>setDiet({...diet,waterGlasses:Number(e.target.value)})} className="w-full"/></label>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <label className="block text-sm font-semibold">😴 Sleep last night: {diet.sleepHours}h
+                      <input type="range" min="3" max="10" step="0.5" value={diet.sleepHours} onChange={(e)=>setDiet({...diet,sleepHours:Number(e.target.value)})} className="w-full"/></label>
+                    <label className="block text-sm font-semibold">🧠 Stress: {diet.stress}/5
+                      <input type="range" min="1" max="5" value={diet.stress} onChange={(e)=>setDiet({...diet,stress:Number(e.target.value)})} className="w-full"/></label>
+                    <label className="block text-sm font-semibold">🏃 Exercise: {diet.exerciseMins} min
+                      <input type="range" min="0" max="90" step="5" value={diet.exerciseMins} onChange={(e)=>setDiet({...diet,exerciseMins:Number(e.target.value)})} className="w-full"/></label>
+                    <label className="block text-sm font-semibold">📱 Screen time: {diet.screenHours}h
+                      <input type="range" min="0" max="14" value={diet.screenHours} onChange={(e)=>setDiet({...diet,screenHours:Number(e.target.value)})} className="w-full"/></label>
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold mb-2">Mood today</div>
+                    <div className="flex flex-wrap gap-2">{[["great","🤩 Great"],["good","😊 Good"],["okay","😐 Okay"],["low","😔 Low"],["stressed","😖 Stressed"]].map(([k,l])=>(
+                      <button type="button" key={k} onClick={()=>setDiet({...diet,mood:k})} className={`pill ${diet.mood===k?"pill-active":""}`}>{l}</button>))}</div>
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold mb-2">What did today include? (tap all that apply)</div>
+                    <div className="flex flex-wrap gap-2">
+                      {toggle("oilyFood","Oily / fried food","🍟")}
+                      {toggle("sugar","High sugar / sweets","🍬")}
+                      {toggle("dairy","Dairy (milk, paneer, cheese)","🥛")}
+                      {toggle("junkFood","Junk / fast food","🍔")}
+                      {toggle("alcoholSmoking","Alcohol / smoking","🚭")}
+                      {toggle("newPimple","New pimple today","🔴")}
+                    </div>
+                  </div>
+                  <button className="btn btn-gold w-full !py-3.5" disabled={dietSaving} onClick={saveDiet}>{dietSaving?"Saving…":"Save today's log"}</button>
+                </div>
+              </div>
+            </div>
+            <div className="card">
+              <h3 className="font-extrabold text-lg">🧠 Your skin insights</h3>
+              <div className="mt-3 space-y-2">{triggerInsights(dietLogs).map((t,i)=>(<p key={i} className="text-sm sm:text-base">{t}</p>))}</div>
+              {last7.length>1 && <p className="text-sm opacity-75 mt-3">This week average: 💧 {avg("waterGlasses")} glasses · 😴 {avg("sleepHours")}h sleep · 🧠 stress {avg("stress")}/5 · 🏃 {avg("exerciseMins")} min exercise</p>}
+            </div>
+            {last7.length>0 && (
+            <div className="grid md:grid-cols-3 gap-6">
+              <div className="card"><h3 className="font-bold">Skin Impact — last {last7.length} logs</h3>
+                <MiniBars data={last7.map(d=>({label:dayLabel(d),v:d.impactScore??skinImpact(d).score}))} color="#c9a227"/></div>
+              <div className="card"><h3 className="font-bold">💧 Water glasses</h3>
+                <MiniBars data={last7.map(d=>({label:dayLabel(d),v:d.waterGlasses||0}))} color="#15907f"/></div>
+              <div className="card"><h3 className="font-bold">😴 Sleep hours</h3>
+                <MiniBars data={last7.map(d=>({label:dayLabel(d),v:d.sleepHours||0}))} unit="h" color="#0b6b5f"/></div>
+            </div>)}
+            <div className="grid md:grid-cols-2 gap-6">
+              <div className="card">
+                <h3 className="font-extrabold text-lg">🌿 Glow foods — eat more</h3>
+                <ul className="mt-3 space-y-3 text-sm sm:text-base">
+                  <li><b>Amla & citrus</b> — vitamin C builds collagen, fades marks faster.</li>
+                  <li><b>Haldi + black pepper</b> — curcumin calms redness and inflammation.</li>
+                  <li><b>Curd / chaas</b> — gut health shows on skin; probiotics calm acne.</li>
+                  <li><b>Sprouts & dal</b> — protein + zinc for repair and oil balance.</li>
+                  <li><b>Walnuts & flaxseed</b> — omega-3 keeps the skin barrier strong.</li>
+                  <li><b>Cucumber, coconut water</b> — hydration your moisturiser can't replace.</li>
+                </ul>
+              </div>
+              <div className="card">
+                <h3 className="font-extrabold text-lg">⚠️ Limit foods — skin notices</h3>
+                <ul className="mt-3 space-y-3 text-sm sm:text-base">
+                  <li><b>Fried snacks & pakoda</b> — oxidized oils clog pores within 48 hours.</li>
+                  <li><b>Sugar & cold drinks</b> — glycation dulls glow, feeds acne bacteria.</li>
+                  <li><b>Maida (pizza, burger buns)</b> — sugar spike → oil spike → breakout.</li>
+                  <li><b>Excess dairy</b> — chin/jaw acne trigger for many; test with your diary.</li>
+                  <li><b>Very salty food</b> — morning puffiness and under-eye bags.</li>
+                  <li><b>Late heavy dinners</b> — poor sleep, poor overnight skin repair.</li>
+                </ul>
+              </div>
+            </div>
             <div className="card"><h3 className="font-bold text-lg">Recent logs</h3>
-              <div className="space-y-2 mt-3">{dietLogs.map((d) => (
-                <div key={d._id} className="border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm">
-                  <b>{new Date(d.createdAt).toLocaleDateString()}</b> · 💧 {d.waterGlasses} glasses · 😴 {d.sleepHours}h · stress {d.stress}/5
-                  {d.oilyFood && " · oily food"}{d.sugar && " · sugar"}</div>
-              ))}{!dietLogs.length && <p className="text-slate-500">No logs yet.</p>}</div></div>
+              <div className="space-y-2 mt-3">{dietLogs.slice(0,10).map((d)=>(
+                <div key={d._id} className="border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-sm flex flex-wrap gap-x-3 gap-y-1 items-center">
+                  <b>{new Date(d.day||d.createdAt).toLocaleDateString("en-IN",{day:"numeric",month:"short"})}</b>
+                  <span className="plan-badge">Impact {d.impactScore??skinImpact(d).score}</span>
+                  <span>💧 {d.waterGlasses}</span><span>😴 {d.sleepHours}h</span><span>🧠 {d.stress}/5</span>
+                  {d.exerciseMins>0&&<span>🏃 {d.exerciseMins}m</span>}
+                  {d.oilyFood&&<span>🍟 oily</span>}{d.sugar&&<span>🍬 sugar</span>}{d.dairy&&<span>🥛 dairy</span>}
+                  {d.junkFood&&<span>🍔 junk</span>}{d.newPimple&&<span>🔴 pimple</span>}
+                </div>
+              ))}{!dietLogs.length && <p className="text-slate-500">No logs yet — save today's quick log above to start your trigger diary.</p>}</div></div>
           </div>
-        )}
+          );
+        })()}
 
         {view === "weather" && user && !isAdmin && (
           <div className="card max-w-xl mx-auto text-center">
-            <div className="text-6xl">☀️</div>
-            <h2 className="text-3xl font-extrabold mt-2">{weather?.city || "Ahmedabad"} — {weather?.tempC}°C</h2>
-            <p className="mt-2">Humidity {weather?.humidity}% · UV Index <b>{weather?.uvIndex}</b></p>
-            <p className="mt-4 text-lg">{weather?.advice}</p>
-            <div className="flex gap-2 justify-center mt-5">
-              {["Ahmedabad", "Gandhinagar", "Surat", "Rajkot"].map((c) => (
-                <button key={c} className="pill" onClick={() => api(`/api/weather?city=${c}`).then(setWeather).catch(fail)}>{c}</button>
+            <div className="text-6xl">{weather && weather.uvIndex>=6 ? "☀️" : weather?.condition?.includes("rain")||weather?.condition?.includes("Rain") ? "🌧️" : weather?.condition?.includes("cloud")||weather?.condition?.includes("Cloud")||weather?.condition?.includes("Overcast") ? "⛅" : "☀️"}</div>
+            <h2 className="text-3xl font-extrabold mt-2">{weather ? `${weather.city} — ${weather.tempC}°C` : weatherState==="locating" ? "Finding your location…" : "Live weather"}</h2>
+            {weather && <>
+              <p className="mt-1 opacity-75">{weather.condition}{weatherState==="live"?" · 📍 your live location":` · ${user?.city&&weather.city===user.city?"your signup city":"selected city"}`}</p>
+              <p className="mt-2">Humidity {weather.humidity}% · UV Index <b style={{color:uvLevel(weather.uvIndex)[1]}}>{weather.uvIndex} ({uvLevel(weather.uvIndex)[0]})</b>{weather.uvMax!==undefined && <> · Today's peak UV <b>{weather.uvMax}</b></>}</p>
+              <div className="uv-meter"><div style={{width:Math.min(100,(weather.uvIndex/11)*100)+"%",background:uvLevel(weather.uvIndex)[1]}}/></div>
+              <p className="mt-4 text-lg">{weather.advice}</p>
+              <p className="text-xs opacity-60 mt-2"><span className="live-badge">● LIVE</span> Open-Meteo · updated {new Date(weather.updatedAt).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}</p>
+            </>}
+            {weatherState==="denied" && <p className="mt-3 text-sm opacity-75">Location permission is off, so we're showing your signup city. Allow location for exact UV where you are.</p>}
+            {weatherState==="error" && !weather && <p className="mt-3">Couldn't load live weather. Check internet and try again.</p>}
+            <button className="btn btn-gold mt-5" disabled={weatherState==="locating"} onClick={useLiveLocation}>{weatherState==="locating"?"📍 Locating…":"📍 Use my live location"}</button>
+            <div className="flex gap-2 justify-center mt-4 flex-wrap">
+              {[user?.city,"Ahmedabad","Gandhinagar","Surat","Rajkot","Mumbai","Delhi"].filter((c,i,a)=>c&&a.indexOf(c)===i).map((c)=>(
+                <button key={c} className={`pill ${weather?.city===c&&weatherState!=="live"?"pill-active":""}`} onClick={()=>weatherByCity(c)}>{c}</button>
               ))}
             </div>
-            <p className="text-xs text-slate-500 mt-4">Weather data: {weather?.source || "mock"} (connect OpenWeather API for live data).</p>
           </div>
         )}
 
