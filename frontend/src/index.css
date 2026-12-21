@@ -376,3 +376,20 @@ h1,h2,h3,.serif,.hero-h1,.sec-h2{font-family:var(--font-head);letter-spacing:-.0
 .dark .diet-toggle{background:rgba(255,255,255,.06)}
 .diet-toggle:hover{transform:translateY(-2px)}
 .diet-toggle-on{background:linear-gradient(135deg,#0f766e,#0b4f4a)!important;color:#fff;border-color:transparent;box-shadow:0 10px 22px -8px rgba(11,79,74,.7)}
+
+/* Ingredient camera scanner */
+.scan-overlay{position:fixed;inset:0;z-index:120;background:rgba(4,26,24,.72);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px}
+.scan-modal{width:min(560px,100%);max-height:92dvh;overflow-y:auto;border-radius:26px;padding:22px;background:linear-gradient(160deg,#fffdf4,#f3ead2);color:var(--ink);box-shadow:0 40px 90px -30px rgba(0,0,0,.65)}
+.dark .scan-modal{background:linear-gradient(160deg,#123b36,#0a2421);color:#e8f3f1}
+.scan-close{width:40px;height:40px;flex:none;border-radius:50%;font-weight:900;background:rgba(11,79,74,.1);border:1.5px solid rgba(11,79,74,.25)}
+.dark .scan-close{background:rgba(255,255,255,.08);border-color:rgba(231,198,90,.35)}
+.scan-stage{position:relative;border-radius:20px;overflow:hidden;background:#041a18;aspect-ratio:4/3}
+.scan-video,.scan-photo{width:100%;height:100%;object-fit:cover;display:block}
+.scan-frame{position:absolute;inset:9% 6%;border:2.5px dashed rgba(231,198,90,.95);border-radius:16px;pointer-events:none;display:flex;align-items:flex-start;justify-content:center}
+.scan-frame span{margin-top:8px;font-size:.72rem;font-weight:800;letter-spacing:.04em;color:#fff;background:rgba(4,26,24,.65);padding:3px 10px;border-radius:999px}
+.scan-line{position:absolute;left:4%;right:4%;height:3px;border-radius:99px;background:linear-gradient(90deg,transparent,#e7c65a,#15907f,transparent);box-shadow:0 0 18px rgba(231,198,90,.9);animation:scanline 1.8s ease-in-out infinite alternate;pointer-events:none}
+@keyframes scanline{from{top:8%}to{top:90%}}
+.scan-done{display:flex;gap:14px;align-items:flex-start;padding:14px;border-radius:18px;background:rgba(21,144,127,.12);border:1.5px solid rgba(21,144,127,.4)}
+.scan-done img{width:74px;height:74px;flex:none;object-fit:cover;border-radius:14px}
+.scan-raw{white-space:pre-wrap;word-break:break-word;font-size:.75rem;max-height:160px;overflow-y:auto;margin-top:6px;padding:10px;border-radius:12px;background:rgba(11,79,74,.08)}
+.dark .scan-raw{background:rgba(255,255,255,.06)}

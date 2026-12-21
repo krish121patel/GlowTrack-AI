@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./api.js";
 import { heroImg, serumImg, authImg } from "./assets.js";
 import { INDIA_CITIES, POPULAR_CITIES } from "./cities.js";
+import { extractIngredients } from "./ingredientScan.js";
 
 const VIEWS = [
   ["home", "Home"], ["dashboard", "Dashboard"], ["analyze", "AI Analysis"],
@@ -388,6 +389,11 @@ export default function App() {
   const fileRef = useRef();
   const [ing, setIng] = useState({ productName: "My Serum", ingredientsText: "Aqua, Niacinamide, Glycerin, Fragrance, Alcohol Denat, Hyaluronic Acid" });
   const [ingResult, setIngResult] = useState(null);
+  const [scan, setScan] = useState(null); // {stage,img,progress,status,error}
+  const [scanInfo, setScanInfo] = useState(null); // {img,raw,count}
+  const scanVideoRef = useRef(null);
+  const scanStreamRef = useRef(null);
+  const scanFileRef = useRef(null);
   const [diet, setDiet] = useState({ waterGlasses: 6, sleepHours: 7, oilyFood: false, sugar: false, dairy: false, junkFood: false, alcoholSmoking: false, newPimple: false, stress: 3, mood: "good", exerciseMins: 20, screenHours: 5 });
   const [dietSaving, setDietSaving] = useState(false);
   const [weatherState, setWeatherState] = useState("idle"); // idle|locating|live|city|denied|error
@@ -470,6 +476,95 @@ export default function App() {
 
   function fail(e) { setError(e.message); setTimeout(() => setError(""), 5000); }
   function ok(msg) { setNotice(msg); setTimeout(() => setNotice(""), 4000); }
+
+  // ---- Ingredient label camera scan (OCR in browser, no API key needed) ----
+  function stopScanCamera(){ try{ scanStreamRef.current?.getTracks().forEach(t=>t.stop()); }catch{} scanStreamRef.current=null; }
+  async function openScanCamera(){
+    setScan({stage:"camera",img:"",progress:0,status:"Starting camera…",error:""});
+    try{
+      if(!navigator.mediaDevices?.getUserMedia) throw new Error("no-camera");
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1920}},audio:false});
+      scanStreamRef.current=stream;
+      setTimeout(()=>{ if(scanVideoRef.current){ scanVideoRef.current.srcObject=stream; scanVideoRef.current.play().catch(()=>{}); } },60);
+      setScan(x=>x?{...x,status:""}:x);
+    }catch(e){
+      setScan({stage:"error",img:"",progress:0,status:"",error:"Camera is not available or permission was denied. You can upload a label photo instead — it scans the same way."});
+    }
+  }
+  function closeScan(){ stopScanCamera(); setScan(null); }
+  function captureScanPhoto(){
+    const v=scanVideoRef.current; if(!v||!v.videoWidth) return;
+    const c=document.createElement("canvas"); c.width=v.videoWidth; c.height=v.videoHeight;
+    c.getContext("2d").drawImage(v,0,0);
+    stopScanCamera();
+    runIngredientOcr(c.toDataURL("image/jpeg",0.92));
+  }
+  function preprocessForOcr(dataUrl){
+    return new Promise((resolve)=>{
+      const img=new Image();
+      img.onload=()=>{
+        const scale=Math.min(1,1800/Math.max(img.width,img.height));
+        const w=Math.max(1,Math.round(img.width*scale)), h=Math.max(1,Math.round(img.height*scale));
+        const c=document.createElement("canvas"); c.width=w; c.height=h;
+        const ctx=c.getContext("2d"); ctx.drawImage(img,0,0,w,h);
+        try{
+          const d=ctx.getImageData(0,0,w,h), px=d.data;
+          for(let i=0;i<px.length;i+=4){
+            let g=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
+            g=Math.max(0,Math.min(255,(g-128)*1.35+128)); // contrast stretch
+            px[i]=px[i+1]=px[i+2]=g;
+          }
+          ctx.putImageData(d,0,0);
+        }catch{}
+        resolve(c.toDataURL("image/png"));
+      };
+      img.onerror=()=>resolve(dataUrl);
+      img.src=dataUrl;
+    });
+  }
+  function loadTesseract(){
+    if(window.Tesseract) return Promise.resolve(window.Tesseract);
+    return new Promise((resolve,reject)=>{
+      const sc=document.createElement("script");
+      sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      sc.onload=()=>window.Tesseract?resolve(window.Tesseract):reject(new Error("OCR engine failed to load"));
+      sc.onerror=()=>reject(new Error("OCR engine could not load — check your internet and try again"));
+      document.head.appendChild(sc);
+    });
+  }
+  async function runIngredientOcr(dataUrl){
+    setScan({stage:"ocr",img:dataUrl,progress:0,status:"Preparing photo…",error:""});
+    try{
+      const [Tesseract,prepared]=await Promise.all([loadTesseract(),preprocessForOcr(dataUrl)]);
+      setScan(x=>x?{...x,status:"Scanning ingredients…"}:x);
+      const {data}=await Tesseract.recognize(prepared,"eng",{logger:(m)=>{
+        if(m.status==="recognizing text") setScan(x=>x?{...x,progress:Math.round((m.progress||0)*100)}:x);
+      }});
+      const raw=(data?.text||"").trim();
+      const {productName,ingredients,ingredientsText}=extractIngredients(raw);
+      if(ingredients.length<2){
+        setScan({stage:"error",img:dataUrl,progress:0,status:"",error:"Could not read ingredients from this photo. Tips: good light, hold the phone close and flat over the ingredient list, avoid glare — or upload a clearer photo. You can also paste the list manually."});
+        return;
+      }
+      const next={productName:productName||ing.productName,ingredientsText};
+      setIng(next);
+      setScanInfo({img:dataUrl,raw,count:ingredients.length});
+      closeScan();
+      ok("📷 Scanned "+ingredients.length+" ingredients — checking safety…");
+      try{ setIngResult(await api("/api/ingredients/check",{method:"POST",body:next})); }
+      catch(e){ fail(e); }
+    }catch(e){
+      setScan({stage:"error",img:dataUrl,progress:0,status:"",error:e.message||"Scanning failed. Try uploading the photo again, or paste the ingredients manually."});
+    }
+  }
+  function onScanFile(e){
+    const f=e.target.files?.[0]; e.target.value="";
+    if(!f) return;
+    const r=new FileReader();
+    r.onload=()=>runIngredientOcr(String(r.result));
+    r.readAsDataURL(f);
+  }
+
 
   async function submitAuth(e) {
     e.preventDefault();
@@ -811,7 +906,7 @@ export default function App() {
                   ["🙂","Face-Zone Analysis","Forehead, T-zone, cheeks and chin scored separately, because combination skin needs zone-wise care.","dashboard"],
                   ["📈","Progress Tracker","Weekly check-ins, an 8-week score graph and a before/after slider that shows the honest truth.","progress"],
                   ["🌿","Routine Generator","Morning and night routines for your skin type and budget — under ₹300, ₹500 or ₹1,000 a month.","routine"],
-                  ["🧪","Ingredient Checker","Paste any label. We flag what's safe for your skin and warn about conflicts like retinol + vitamin C.","ingredients"],
+                  ["🧪","Ingredient Checker","Scan or paste any label. We flag what's safe for your skin and warn about conflicts like retinol + vitamin C.","ingredients"],
                   ["🍎","Diet & Lifestyle","Water, sleep, junk food and stress logging — with AI that connects your habits to your breakouts.","diet"],
                   ["☀️","Weather & UV Advice","Ahmedabad heat or Mumbai humidity, your routine adapts to today's UV index and weather.","weather"],
                   ["💬","ગુજરાતી AI Assistant","“Pimple mate shu karvu?” Ask in English or Gujarati — answers tuned to your own skin report.","chat"],
@@ -1064,6 +1159,20 @@ export default function App() {
         {view === "ingredients" && user && !isAdmin && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card"><h2 className="text-2xl font-extrabold">Ingredient Checker</h2>
+              <p className="text-sm opacity-70 mt-1">Scan the back label of any skincare product — GlowTrack reads the ingredients automatically and checks safety for your skin.</p>
+              <div className="flex flex-wrap gap-3 mt-4">
+                <button className="btn btn-gold" onClick={openScanCamera}>📷 Scan with camera</button>
+                <button className="btn-ghost" onClick={()=>scanFileRef.current?.click()}>🖼️ Upload label photo</button>
+                <input ref={scanFileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onScanFile} />
+              </div>
+              {scanInfo && <div className="scan-done mt-4">
+                <img src={scanInfo.img} alt="Scanned label" />
+                <div><b>✅ Scanned {scanInfo.count} ingredients</b>
+                  <div className="text-sm opacity-70">Check the list below and correct anything the camera misread, then re-check.</div>
+                  <details className="mt-1"><summary className="text-sm font-bold cursor-pointer">Raw scanned text</summary>
+                    <pre className="scan-raw">{scanInfo.raw}</pre></details>
+                </div>
+              </div>}
               <input className="input mt-4" value={ing.productName} onChange={(e) => setIng({ ...ing, productName: e.target.value })} placeholder="Product name" />
               <textarea className="input mt-3" rows="6" value={ing.ingredientsText} onChange={(e) => setIng({ ...ing, ingredientsText: e.target.value })} placeholder="Paste ingredient list…" />
               <button className="btn w-full mt-3" onClick={async () => {
@@ -1076,7 +1185,7 @@ export default function App() {
                 {!!ingResult.good?.length && <p>✅ Good: {ingResult.good.join(", ")}</p>}
                 {(ingResult.flagged || []).map((f) => <p key={f.ingredient}>⚠️ <b className="capitalize">{f.ingredient}</b> — {f.reason}</p>)}
                 {(ingResult.conflicts || []).map((c) => <p key={c}>🔀 {c}</p>)}
-              </div> : <p className="text-slate-500 mt-2">Paste a label and check. Try removing fragrance/alcohol and check again.</p>}
+              </div> : <p className="text-slate-500 mt-2">Scan a label with your camera, upload a photo, or paste the ingredient list and check. Try removing fragrance/alcohol and check again.</p>}
             </div>
           </div>
         )}
@@ -1321,6 +1430,47 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {scan && (
+        <div className="scan-overlay" role="dialog" aria-label="Scan ingredient label">
+          <div className="scan-modal">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-xl font-extrabold">📷 Scan ingredient label</h3>
+              <button aria-label="Close scanner" className="scan-close" onClick={closeScan}>✕</button>
+            </div>
+            {scan.stage==="camera" && <>
+              <div className="scan-stage mt-3">
+                <video ref={scanVideoRef} playsInline muted className="scan-video" />
+                <div className="scan-frame"><span>Keep the ingredient list inside this frame</span></div>
+                <div className="scan-line" />
+              </div>
+              {scan.status && <p className="text-sm opacity-70 mt-2">{scan.status}</p>}
+              <div className="flex flex-wrap gap-3 mt-4">
+                <button className="btn btn-gold flex-1" onClick={captureScanPhoto}>📸 Capture & scan</button>
+                <button className="btn-ghost" onClick={()=>scanFileRef.current?.click()}>Upload photo instead</button>
+              </div>
+            </>}
+            {scan.stage==="ocr" && <>
+              <div className="scan-stage mt-3">
+                <img src={scan.img} alt="Label being scanned" className="scan-photo" />
+                <div className="scan-line" />
+              </div>
+              <p className="font-bold mt-4">{scan.status} {scan.progress?scan.progress+"%":""}</p>
+              <div className="ck-bar mt-2"><i style={{width:Math.max(4,scan.progress)+"%"}} /></div>
+              <p className="text-sm opacity-70 mt-2">Reading the ingredient list on your device — no photo is uploaded.</p>
+            </>}
+            {scan.stage==="error" && <>
+              {scan.img && <div className="scan-stage mt-3"><img src={scan.img} alt="Label photo" className="scan-photo" /></div>}
+              <p className="mt-4 font-semibold">⚠️ {scan.error}</p>
+              <div className="flex flex-wrap gap-3 mt-4">
+                <button className="btn btn-gold" onClick={openScanCamera}>📷 Retake with camera</button>
+                <button className="btn-ghost" onClick={()=>scanFileRef.current?.click()}>🖼️ Upload label photo</button>
+                <button className="btn-ghost" onClick={closeScan}>Paste manually</button>
+              </div>
+            </>}
+          </div>
+        </div>
+      )}
       {checkout && (()=>{ const amt="₹"+checkout.amount.toLocaleString("en-IN");
         const set=(patch)=>setCheckout(c=>({...c,...patch}));
         const methods=[
