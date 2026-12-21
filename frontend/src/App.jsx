@@ -231,17 +231,22 @@ export default function App() {
   const [chatInput, setChatInput] = useState("");
   const [messages, setMessages] = useState([{ from: "bot", text: "Namaste! Ask me about pimples, oily skin, sunscreen, dark spots or budget routine. Gujarati ma pan puchhi shako." }]);
   const [admin, setAdmin] = useState(null);
+  const [adminSearch, setAdminSearch] = useState("");
+  const [adminPlan, setAdminPlan] = useState("All");
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminUpdated, setAdminUpdated] = useState(null);
   const [compare, setCompare] = useState(50);
   const scrollY = useScrollY();
   const [mouse, setMouse] = useState({x:0,y:0});
   const [faq, setFaq] = useState(0);
-  const [checkout, setCheckout] = useState(null); // {plan,billing,amount,orderId,method,stage,paymentId}
+  const [checkout, setCheckout] = useState(null);
+  const isAdmin = user?.role === "admin";
 
   useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
   useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
 
   async function loadAll() {
-    if (!localStorage.getItem("glowtrack_token")) return;
+    if (!localStorage.getItem("glowtrack_token") || user?.role === "admin") return;
     try {
       const [l, r, rt, d, a] = await Promise.all([
         api("/api/skin/latest"), api("/api/skin/reports"), api("/api/skin/routine"),
@@ -250,8 +255,20 @@ export default function App() {
       setLatest(l); setReports(r || []); setRoutine(rt); setDietLogs(d || []); setAppointments(a || []);
     } catch (e) { /* backend may be off; landing still works */ }
   }
-  useEffect(() => { if(user) api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{}); loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {}); }, [user]);
+  useEffect(() => { if(user && user.role !== "admin") api("/api/payments/me").then(d=>{setUser(d.user);localStorage.setItem("glowtrack_user",JSON.stringify(d.user))}).catch(()=>{}); loadAll(); api("/api/dermatologists").then(setDoctors).catch(() => {}); api("/api/weather?city=Ahmedabad").then(setWeather).catch(() => {}); }, [user]);
   useEffect(() => { api(`/api/products?maxPrice=${maxPrice}`).then(setProducts).catch(() => setProducts([])); }, [maxPrice]);
+  async function loadAdmin(silent) {
+    if (!silent) setAdminLoading(true);
+    try { const d = await api("/api/admin/customers"); setAdmin(d); setAdminUpdated(new Date()); }
+    catch (e) { if (!silent) fail(e); } finally { setAdminLoading(false); }
+  }
+  useEffect(() => {
+    if (!isAdmin) return;
+    if (view !== "admin") setView("admin");
+    loadAdmin(true);
+    const t = setInterval(() => loadAdmin(true), 10000);
+    return () => clearInterval(t);
+  }, [isAdmin]);
 
   function fail(e) { setError(e.message); setTimeout(() => setError(""), 5000); }
   function ok(msg) { setNotice(msg); setTimeout(() => setNotice(""), 4000); }
@@ -266,18 +283,19 @@ export default function App() {
       localStorage.setItem("glowtrack_user", JSON.stringify(data.user));
       const wait = Math.max(0, 1100 - (Date.now() - started));
       await new Promise((r) => setTimeout(r, wait));
-      setUser(data.user); setView("dashboard"); ok("Welcome, " + data.user.name);
+      setUser(data.user); setView(data.user.role === "admin" ? "admin" : "dashboard"); ok("Welcome, " + data.user.name);
     } catch (err) { fail(err); } finally { setAuthLoading(false); }
   }
   function logout() {
     localStorage.removeItem("glowtrack_token"); localStorage.removeItem("glowtrack_user");
-    setUser(null); setView("home"); setMenuOpen(false);
+    setUser(null); setAdmin(null); setView("home"); setMenuOpen(false);
   }
   function needLogin(next) {
     if (!user) { setView("login"); setMenuOpen(false); window.scrollTo({top:0}); ok("Please login first to use this feature."); return false; }
+    if (isAdmin) { setView("admin"); setMenuOpen(false); window.scrollTo({top:0}); return false; }
     setView(next); setMenuOpen(false); window.scrollTo({top:0}); return true;
   }
-  function go(v){ if(user&&(v==="login"||v==="signup")) v="dashboard"; setView(v); setMenuOpen(false); window.scrollTo({top:0,behavior:"smooth"}); }
+  function go(v){ if(isAdmin) v="admin"; else if(user&&(v==="login"||v==="signup")) v="dashboard"; setView(v); setMenuOpen(false); window.scrollTo({top:0,behavior:"smooth"}); }
   function applyPlanUser(u){ setUser(u); localStorage.setItem("glowtrack_user",JSON.stringify(u)); }
   async function startPlan(plan,billing="monthly"){
     if(!user){ setView("login"); window.scrollTo({top:0}); ok("Please login first, then choose your plan."); return; }
@@ -298,20 +316,25 @@ export default function App() {
         rzp.on("payment.failed",()=>fail(new Error("Payment failed. Please try again.")));
         rzp.open();
       } else {
-        setCheckout({plan,billing,amount:d.amount,orderId:d.order.id,method:"UPI",stage:"pay",paymentId:""});
+        setCheckout({plan,billing,amount:d.amount,orderId:d.order.id,stage:"contact",method:"UPI",mobile:"",email:user.email||"",upi:"success@razorpay",card:"4111 1111 1111 1111",expiry:"12/28",cvv:"123",cardName:user.name||"",bank:"",wallet:"PhonePe",emi:"No-cost EMI · 3 months",payLater:"LazyPay",error:"",paymentId:""});
       }
     }catch(e){ fail(e); }
   }
   async function payDemo(){
     if(!checkout) return;
-    setCheckout(c=>({...c,stage:"processing"}));
+    const method = checkout.method;
+    const failTest = (method==="UPI" && checkout.upi.trim().toLowerCase().startsWith("failure@")) ||
+      (method==="Cards" && checkout.card.replace(/\D/g,"").endsWith("0000"));
+    setCheckout(c=>({...c,stage:"processing",error:""}));
     const started=Date.now();
     try{
-      const d=await api("/api/payments/demo-activate",{method:"POST",body:{plan:checkout.plan,billing:checkout.billing,method:checkout.method,orderId:checkout.orderId}});
-      await new Promise(r=>setTimeout(r,Math.max(0,1600-(Date.now()-started))));
+      await new Promise(r=>setTimeout(r,1800));
+      if(failTest){ setCheckout(c=>({...c,stage:"failed",error:"Payment failed. Your bank declined the test payment. Please try again."})); return; }
+      const d=await api("/api/payments/demo-activate",{method:"POST",body:{plan:checkout.plan,billing:checkout.billing,method:method==="Cards"?"Card":method,orderId:checkout.orderId}});
+      await new Promise(r=>setTimeout(r,Math.max(0,400-(Date.now()-started))));
       applyPlanUser(d.user);
       setCheckout(c=>({...c,stage:"success",paymentId:d.paymentId}));
-    }catch(e){ setCheckout(c=>({...c,stage:"pay"})); fail(e); }
+    }catch(e){ setCheckout(c=>({...c,stage:"failed",error:e.message})); }
   }
 
   async function runAnalysis() {
@@ -355,16 +378,18 @@ export default function App() {
           <button className="logo" onClick={()=>go("home")} aria-label="GlowTrack AI home"><LogoMark size={44}/><span className="logo-text"><b>GlowTrack <span className="logo-ai">AI</span></b><small>SKIN INTELLIGENCE</small></span></button>
           <div className="header-actions">
             <button className="icon-action" aria-label={dark?"Switch to light mode":"Switch to dark mode"} onClick={() => setDark(!dark)}>{dark ? "☀️" : "🌙"}</button>
-            {user ? <><span className="hidden sm:inline text-sm font-semibold">{user.name}</span>
-              <button aria-label="Open menu" aria-expanded={menuOpen} className="icon-action hamburger" onClick={() => setMenuOpen(true)}>
-                <span/><span/><span/>
-              </button></>
+            {user ? <><span className="hidden sm:inline text-sm font-semibold">{user.name}{isAdmin?" · Admin":""}</span>
+              {isAdmin
+                ? <button className="btn header-signup" onClick={logout}>⏻ Logout</button>
+                : <button aria-label="Open menu" aria-expanded={menuOpen} className="icon-action hamburger" onClick={() => setMenuOpen(true)}>
+                    <span/><span/><span/>
+                  </button>}</>
               : <button className="btn header-signup" onClick={() => go("signup")}>Sign up</button>}
           </div>
         </div>
       </header>
 
-      {user && menuOpen && (
+      {user && !isAdmin && menuOpen && (
         <div className="drawer-root">
           <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />
           <aside className="drawer-panel" aria-label="All features menu">
@@ -399,8 +424,8 @@ export default function App() {
       {error && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-red-100 text-red-800 rounded-xl px-4 py-3 font-medium">{error} — is the backend running on port 5000?</div></div>}
       {notice && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-teal-100 text-teal-900 rounded-xl px-4 py-3 font-medium">{notice}</div></div>}
 
-      <main className="max-w-6xl mx-auto px-4 py-8 relative" style={user?{paddingBottom:160}:undefined}>
-        {view === "home" && (
+      <main className="max-w-6xl mx-auto px-4 py-8 relative" style={user&&!isAdmin?{paddingBottom:160}:undefined}>
+        {view === "home" && !isAdmin && (
           <div>
             <section className="hero-grid" onMouseMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();setMouse({x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.5})}}>
               <div>
@@ -560,7 +585,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "dashboard" && user && (
+        {view === "dashboard" && user && !isAdmin && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Namaste, {user?.name} 👋 <span className="plan-badge align-middle">{user?.plan||"Free"} plan{user?.planExpiresAt?" · till "+new Date(user.planExpiresAt).toLocaleDateString("en-IN"):""}</span></h2>
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -582,7 +607,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "analyze" && user && (
+        {view === "analyze" && user && !isAdmin && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card">
               <h2 className="text-2xl font-extrabold">AI Skin Analysis</h2>
@@ -613,7 +638,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "progress" && user && (
+        {view === "progress" && user && !isAdmin && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Progress Tracker</h2>
             <div className="card"><h3 className="font-bold mb-2">Skin score over time</h3>
@@ -632,7 +657,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "routine" && user && (
+        {view === "routine" && user && !isAdmin && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Routine Generator</h2>
             <div className="card grid sm:grid-cols-3 gap-4 items-end">
@@ -666,7 +691,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "ingredients" && user && (
+        {view === "ingredients" && user && !isAdmin && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card"><h2 className="text-2xl font-extrabold">Ingredient Checker</h2>
               <input className="input mt-4" value={ing.productName} onChange={(e) => setIng({ ...ing, productName: e.target.value })} placeholder="Product name" />
@@ -686,7 +711,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "diet" && user && (
+        {view === "diet" && user && !isAdmin && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="card"><h2 className="text-2xl font-extrabold">Diet & Lifestyle Log</h2>
               <div className="space-y-4 mt-4">
@@ -711,7 +736,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "weather" && user && (
+        {view === "weather" && user && !isAdmin && (
           <div className="card max-w-xl mx-auto text-center">
             <div className="text-6xl">☀️</div>
             <h2 className="text-3xl font-extrabold mt-2">{weather?.city || "Ahmedabad"} — {weather?.tempC}°C</h2>
@@ -726,7 +751,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "doctors" && user && (
+        {view === "doctors" && user && !isAdmin && (
           <div className="space-y-6">
             <h2 className="text-3xl font-extrabold">Dermatologists near you</h2>
             <div className="grid sm:grid-cols-2 gap-4">
@@ -756,7 +781,7 @@ export default function App() {
           </div>
         )}
 
-        {view === "chat" && user && (
+        {view === "chat" && user && !isAdmin && (
           <div className="card max-w-2xl mx-auto">
             <div className="flex items-center gap-3"><h2 className="text-2xl font-extrabold">AI Skin Chatbot</h2>
               <div className="ml-auto flex gap-2">
@@ -781,70 +806,173 @@ export default function App() {
           </div>
         )}
 
-        {view === "admin" && user && (
+        {view === "admin" && isAdmin && (
           <div className="space-y-6">
-            <h2 className="text-3xl font-extrabold">Admin Dashboard</h2>
-            {!admin && <div className="card"><p>Admin login: admin@glowtrack.in / admin1234 (after seed), then load stats.</p>
-              <button className="btn mt-3" onClick={async () => { try { setAdmin(await api("/api/admin/stats")); } catch (e) { fail(e); } }}>Load stats</button></div>}
-            {admin && <>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="text-3xl font-extrabold">Admin Dashboard</h2>
+              <span className="live-badge"><span className="live-dot"/> LIVE · auto-refresh 10s</span>
+              <span className="text-sm opacity-60">{adminUpdated ? "Updated " + adminUpdated.toLocaleTimeString("en-IN") : "Loading customers…"}</span>
+              <button className="btn-ghost ml-auto" disabled={adminLoading} onClick={()=>loadAdmin(false)}>{adminLoading?"Refreshing…":"↻ Refresh now"}</button>
+            </div>
+            {!admin && <div className="card"><p>Loading all customers…</p></div>}
+            {admin && (()=>{ const sum=admin.summary||{}; const q=adminSearch.trim().toLowerCase();
+              const list=(admin.customers||[]).filter(c=>(adminPlan==="All"||c.plan===adminPlan)&&(!q||(c.name+" "+c.email+" "+c.city).toLowerCase().includes(q)));
+              const fmtD=d=>d?new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"-";
+              return <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                {[["Users", admin.users], ["Skin reports", admin.reports], ["Appointments", admin.appointments], ["Products", admin.products]]
-                  .map(([label, v]) => <div key={label} className="card"><div className="text-sm text-slate-500">{label}</div><div className="text-4xl font-extrabold">{v}</div></div>)}
+                {[["Total customers",sum.totalCustomers??admin.users],["Pro / Clinic",(sum.proCount||0)+" / "+(sum.clinicCount||0)],
+                  ["Revenue (paid)","₹"+(sum.revenue||0).toLocaleString("en-IN")],["Analyses today / total",(sum.analysesToday||0)+" / "+(sum.analysesTotal??admin.reports)]]
+                  .map(([label,v])=><div key={label} className="card"><div className="text-sm text-slate-500">{label}</div><div className="text-3xl font-extrabold mt-1">{v}</div></div>)}
               </div>
-              <div className="card"><h3 className="font-bold">Recent users</h3>
-                <div className="mt-2 space-y-1">{admin.recentUsers.map((u) => (
-                  <p key={u._id} className="text-sm">{u.name} · {u.email} · {u.city || "-"} · {new Date(u.createdAt).toLocaleDateString()}</p>
-                ))}</div></div>
-            </>}
+              <div className="card !p-4 flex flex-col sm:flex-row gap-3">
+                <input className="input flex-1" placeholder="🔍 Search by name, email or city…" value={adminSearch} onChange={e=>setAdminSearch(e.target.value)} aria-label="Search customers"/>
+                <div className="toggle-row">{["All","Free","Pro","Clinic"].map(pl=><button key={pl} className={adminPlan===pl?"on":""} onClick={()=>setAdminPlan(pl)}>{pl}</button>)}</div>
+              </div>
+              <p className="text-sm opacity-65">Showing {list.length} of {(admin.customers||[]).length} customers · Free {sum.freeCount||0} · Pro {sum.proCount||0} · Clinic {sum.clinicCount||0}</p>
+              <div className="space-y-3">
+                {list.map(c=>(
+                  <div key={c.id} className="card admin-customer">
+                    <div className="flex flex-wrap items-start gap-3">
+                      <div className="admin-avatar">{(c.name||"?").trim().charAt(0).toUpperCase()}</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-extrabold text-lg leading-tight">{c.name} <span className={"plan-chip plan-"+c.plan}>{c.plan}</span></div>
+                        <div className="text-sm opacity-65 break-all">{c.email} · 📍 {c.city} · Joined {fmtD(c.joinedAt)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-2xl font-extrabold">{c.latestScore??"—"}<small className="text-sm opacity-50">/100</small></div>
+                        <div className="text-xs opacity-60">latest skin score</div>
+                      </div>
+                    </div>
+                    <div className="admin-grid">
+                      <span>Plan<b>{c.plan} · {c.planBilling}{c.planExpiresAt?" · till "+fmtD(c.planExpiresAt):""}</b></span>
+                      <span>Reports<b>{c.reportsCount}</b></span>
+                      <span>Skin type<b>{c.latestSkinType||"-"}</b></span>
+                      <span>Last analysis<b>{fmtD(c.lastAnalysisAt)}</b></span>
+                      <span>Routine streak<b>🔥 {c.streak} days</b></span>
+                      <span>Total paid<b>₹{(c.totalPaid||0).toLocaleString("en-IN")}</b></span>
+                      <span className="sm:col-span-2">Last payment<b>{c.lastPayment?("₹"+c.lastPayment.amount.toLocaleString("en-IN")+" · "+c.lastPayment.plan+" · "+c.lastPayment.method+" · "+fmtD(c.lastPayment.at)):"No payment yet"}</b></span>
+                    </div>
+                  </div>))}
+                {!list.length && <div className="card text-center opacity-70">No customers match this search/filter.</div>}
+              </div>
+            </>})()}
           </div>
         )}
       </main>
-      {checkout && (
-        <div className="pay-overlay" role="dialog" aria-label="Razorpay demo checkout">
-          <div className="pay-modal">
-            <div className="pay-head"><LogoMark size={40}/><div className="flex-1"><b>GlowTrack AI</b><div className="text-xs opacity-70">{checkout.plan} plan · {checkout.billing}</div></div>
-              <div className="text-right"><b className="text-xl">₹{checkout.amount.toLocaleString("en-IN")}</b><div className="text-[11px] opacity-70">Order {checkout.orderId.slice(0,18)}…</div></div>
-              {checkout.stage==="pay"&&<button aria-label="Close checkout" className="icon-action" onClick={()=>{setCheckout(null);ok("Payment cancelled. Your plan was not changed.")}}>✕</button>}</div>
-            <div className="pay-demo-tag">Razorpay Demo / Test Mode — no real money will be charged</div>
+      {checkout && (()=>{ const amt="₹"+checkout.amount.toLocaleString("en-IN");
+        const set=(patch)=>setCheckout(c=>({...c,...patch}));
+        const methods=[
+          ["UPI","All UPI apps","GPay · PhonePe · Paytm"],
+          ["Cards","Visa, MasterCard, RuPay & more",""],
+          ["Netbanking","All Indian banks",""],
+          ["EMI","EMI via Debit/Credit cards & more",""],
+          ["Wallet","PhonePe & More",""],
+          ["Pay Later","LazyPay, ICICI and FlexiPay",""]];
+        const banks=["SBI","ICICI Bank","Kotak","Axis Bank","BOB","HDFC Bank","PNB","Canara Bank","Yes Bank","IDBI Bank"];
+        const contactOk=/^\d{10}$/.test(checkout.mobile.replace(/\D/g,"").slice(-10))&&checkout.mobile.replace(/\D/g,"").length>=10&&/.+@.+\..+/.test(checkout.email);
+        const methodOk=checkout.method==="UPI"?/.+@.+/.test(checkout.upi.trim())
+          :checkout.method==="Cards"?checkout.card.replace(/\D/g,"").length>=12&&checkout.expiry.trim()&&checkout.cvv.trim().length>=3
+          :checkout.method==="Netbanking"?!!checkout.bank:true;
+        const close=()=>{setCheckout(null);ok("Payment cancelled. Your plan was not changed.")};
+        return(
+        <div className="rzp-overlay" role="dialog" aria-label="Razorpay checkout">
+          <div className="rzp-modal">
+            <div className="rzp-head">
+              <button aria-label="Back" className="rzp-back" onClick={()=>checkout.stage==="options"?set({stage:"contact"}):close()}>‹</button>
+              <div className="rzp-head-main">
+                <div className="rzp-merchant"><span className="rzp-logo"><LogoMark size={30}/></span>
+                  <span><b>GlowTrack AI</b><small>✓ Razorpay Trusted Business</small></span></div>
+                <div className="rzp-total"><small>Total Amount</small><b>{amt}</b>
+                  <span>{checkout.plan} plan · {checkout.billing}</span></div>
+              </div>
+              <span className="rzp-test">TEST MODE</span>
+              <button aria-label="Close checkout" className="rzp-close" onClick={close}>✕</button>
+            </div>
+
             {checkout.stage==="success" ? (
-              <div className="text-center py-8 px-5">
-                <div className="pay-success-tick">✓</div>
-                <h3 className="text-2xl font-extrabold mt-4">Payment successful!</h3>
-                <p className="opacity-70 mt-2">{checkout.plan} plan is now active on your account.</p>
-                <p className="text-sm mt-3 break-all">Payment ID: <b>{checkout.paymentId}</b></p>
-                <button className="btn btn-gold w-full mt-6 !py-3.5" onClick={()=>{setCheckout(null);go("dashboard");ok("🎉 "+checkout.plan+" plan activated!")}}>Go to dashboard →</button>
+              <div className="rzp-body text-center">
+                <div className="rzp-success">✓</div>
+                <h3>Payment successful</h3>
+                <p>{amt} paid · {checkout.plan} plan is now active on your account.</p>
+                <p className="rzp-payid">Payment ID: <b>{checkout.paymentId}</b></p>
+                <button className="rzp-pay-btn" onClick={()=>{setCheckout(null);go("dashboard");ok("🎉 "+checkout.plan+" plan activated!")}}>Continue →</button>
+              </div>
+            ) : checkout.stage==="failed" ? (
+              <div className="rzp-body text-center">
+                <div className="rzp-failed">✕</div>
+                <h3>Payment failed</h3><p>{checkout.error||"Something went wrong. No money was charged."}</p>
+                <button className="rzp-pay-btn" onClick={()=>set({stage:"options",error:""})}>Retry payment</button>
+                <button className="rzp-link" onClick={close}>Cancel</button>
               </div>
             ) : checkout.stage==="processing" ? (
-              <div className="text-center py-12 px-5">
-                <div className="pay-spinner"/>
-                <h3 className="text-xl font-extrabold mt-5">Processing payment…</h3>
-                <p className="opacity-65 text-sm mt-2">Do not press back or refresh</p>
+              <div className="rzp-body text-center">
+                <div className="rzp-spinner"/><h3>Processing payment…</h3>
+                <p>Confirming with your bank. Do not press back or refresh.</p>
               </div>
-            ) : (<div className="px-5 py-5">
-              <div className="pay-methods">
-                {[["UPI","📱"],["Card","💳"],["Netbanking","🏦"]].map(([m,ic])=>(
-                  <button key={m} className={checkout.method===m?"on":""} onClick={()=>setCheckout(c=>({...c,method:m}))}><span className="text-2xl">{ic}</span>{m}</button>))}
+            ) : checkout.stage==="contact" ? (
+              <div className="rzp-body">
+                <h3>Contact details</h3>
+                <p className="rzp-sub">Enter mobile number and email to continue</p>
+                <label className="rzp-label">Mobile number</label>
+                <div className="rzp-phone"><span>🇮🇳 +91</span>
+                  <input inputMode="numeric" placeholder="98765 43210" value={checkout.mobile}
+                    onChange={e=>set({mobile:e.target.value.replace(/[^\d ]/g,"").slice(0,13)})}/></div>
+                <label className="rzp-label">Email</label>
+                <input className="rzp-input" type="email" placeholder="you@example.com" value={checkout.email} onChange={e=>set({email:e.target.value})}/>
+                {checkout.error&&<p className="rzp-error">{checkout.error}</p>}
+                <div className="rzp-foot"><div><b>{amt}</b><small>View Details</small></div>
+                  <button className="rzp-continue" disabled={!contactOk} onClick={()=>set({stage:"options",error:""})}>Continue</button></div>
               </div>
-              {checkout.method==="UPI"&&<><label className="pay-label">UPI ID (test)</label><input className="input" defaultValue="success@razorpay" readOnly/></>}
-              {checkout.method==="Card"&&<><label className="pay-label">Card number (test)</label><input className="input" defaultValue="4111 1111 1111 1111" readOnly/>
-                <div className="grid grid-cols-2 gap-3 mt-3"><input className="input" defaultValue="12/28" readOnly aria-label="Expiry"/><input className="input" defaultValue="123" readOnly aria-label="CVV"/></div></>}
-              {checkout.method==="Netbanking"&&<><label className="pay-label">Bank (test)</label><input className="input" defaultValue="HDFC Bank — Test" readOnly/></>}
-              <button className="btn btn-gold w-full mt-6 !py-4 text-base" onClick={payDemo}>Pay ₹{checkout.amount.toLocaleString("en-IN")}</button>
-              <p className="text-center text-xs opacity-55 mt-3">🔒 Secured by Razorpay · Demo checkout for presentation</p>
-            </div>)}
+            ) : (
+              <div className="rzp-body">
+                <h3>Payment Options</h3>
+                <p className="rzp-sub">All Payment Options</p>
+                <div className="rzp-methods">
+                  {methods.map(([m,sub,brands])=>(
+                    <div key={m} className={"rzp-method"+(checkout.method===m?" open":"")}>
+                      <button className="rzp-method-row" onClick={()=>set({method:m,error:""})}>
+                        <span className="rzp-method-ic">{m==="UPI"?"⇄":m==="Cards"?"▭":m==="Netbanking"?"🏛":m==="EMI"?"▦":m==="Wallet"?"👛":"◷"}</span>
+                        <span className="rzp-method-name"><b>{m}</b>{brands&&<small>{brands}</small>}</span>
+                        <span className="rzp-chev">{checkout.method===m?"⌃":"›"}</span>
+                      </button>
+                      {checkout.method===m&&(<div className="rzp-method-body">
+                        <p className="rzp-sub">{sub}</p>
+                        {m==="UPI"&&<><label className="rzp-label">UPI ID</label>
+                          <input className="rzp-input" value={checkout.upi} onChange={e=>set({upi:e.target.value})} placeholder="yourname@okhdfcbank"/>
+                          <small className="rzp-hint">Test: success@razorpay passes · failure@razorpay fails</small></>}
+                        {m==="Cards"&&<><label className="rzp-label">Card number</label>
+                          <input className="rzp-input" inputMode="numeric" value={checkout.card} onChange={e=>set({card:e.target.value})} placeholder="4111 1111 1111 1111"/>
+                          <div className="rzp-two"><div><label className="rzp-label">Expiry</label><input className="rzp-input" value={checkout.expiry} onChange={e=>set({expiry:e.target.value})} placeholder="MM/YY"/></div>
+                          <div><label className="rzp-label">CVV</label><input className="rzp-input" inputMode="numeric" value={checkout.cvv} onChange={e=>set({cvv:e.target.value.slice(0,4)})} placeholder="123"/></div></div>
+                          <label className="rzp-label">Name on card</label>
+                          <input className="rzp-input" value={checkout.cardName} onChange={e=>set({cardName:e.target.value})} placeholder="Your name"/></>}
+                        {m==="Netbanking"&&<><div className="rzp-banks">
+                          {banks.map(b=><button key={b} className={checkout.bank===b?"on":""} onClick={()=>set({bank:b})}>{b}</button>)}
+                          </div><small className="rzp-hint">Select your bank to continue</small></>}
+                        {m==="EMI"&&<div className="rzp-banks">{["No-cost EMI · 3 months","No-cost EMI · 6 months","EMI · 9 months","EMI · 12 months"].map(o=><button key={o} className={checkout.emi===o?"on":""} onClick={()=>set({emi:o})}>{o}</button>)}</div>}
+                        {m==="Wallet"&&<div className="rzp-banks">{["PhonePe","Paytm","Amazon Pay","Mobikwik","Freecharge"].map(o=><button key={o} className={checkout.wallet===o?"on":""} onClick={()=>set({wallet:o})}>{o}</button>)}</div>}
+                        {m==="Pay Later"&&<div className="rzp-banks">{["LazyPay","ICICI PayLater","FlexiPay","ePayLater"].map(o=><button key={o} className={checkout.payLater===o?"on":""} onClick={()=>set({payLater:o})}>{o}</button>)}</div>}
+                      </div>)}
+                    </div>))}
+                </div>
+                {checkout.error&&<p className="rzp-error">{checkout.error}</p>}
+                <div className="rzp-foot"><div><b>{amt}</b><small>View Details · {checkout.plan} {checkout.billing}</small></div>
+                  <button className="rzp-continue" disabled={!methodOk} onClick={payDemo}>Pay {amt}</button></div>
+              </div>
+            )}
+            <div className="rzp-secured">🔒 Secured by <b>Razorpay</b> · Test mode — no real money will be charged · Order {checkout.orderId}</div>
           </div>
-        </div>
-      )}
+        </div>)})()}
 
 
-      {user && !menuOpen && <>
+      {user && !isAdmin && !menuOpen && <>
         <button aria-label="Open assistant" className="fab" onClick={()=>go("chat")}>💬<span className="fab-dot"/></button>
         <nav className="bottom-nav" aria-label="Main">
           {[["home","⌂","Home"],["analyze","◎","Analyze"],["dashboard","▦","Dashboard"],["routine","🌿","Routine"],["chat","💬","Assistant"]].map(([k,ic,l])=>(
             <button key={k} onClick={()=>go(k)} className={view===k?"active":""}><span className="bn-ic">{ic}</span>{l}</button>))}
         </nav>
       </>}
-      <footer className="relative mt-10 pt-10 text-center text-sm opacity-90" style={{background:"linear-gradient(160deg,rgba(11,79,74,.12),rgba(201,162,39,.14))",paddingBottom:user?150:40}}>
+      <footer className="relative mt-10 pt-10 text-center text-sm opacity-90" style={{background:"linear-gradient(160deg,rgba(11,79,74,.12),rgba(201,162,39,.14))",paddingBottom:user&&!isAdmin?150:40}}>
         <div className="flex flex-col items-center gap-2"><LogoMark size={38}/><div className="font-bold">GlowTrack <span className="logo-ai">AI</span></div><div>© 2026 GlowTrack AI. All rights reserved.</div></div>
         <div className="text-xs mt-1">Cosmetic guidance only, not medical diagnosis.</div>
       </footer>
