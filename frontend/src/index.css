@@ -4,9 +4,9 @@
 
 :root{--teal:#0b4f4a;--teal2:#0f766e;--gold:#c9a227;--gold2:#e7c65a;--cream:#fff8ec;--ink:#17332f}
 html{scroll-behavior:smooth}
-body{font-family:"Outfit",system-ui,sans-serif;background:var(--cream);color:var(--ink);overflow-x:hidden}
+body{font-family:"Inter","Noto Sans Gujarati",system-ui,sans-serif;background:var(--cream);color:var(--ink);overflow-x:hidden}
 .dark body{background:#0a1f1d}
-h1,h2,.serif{font-family:"Fraunces",Georgia,serif}
+h1,h2,.serif{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif}
 ::selection{background:#f3d97b}
 ::-webkit-scrollbar{width:9px;height:6px}::-webkit-scrollbar-thumb{background:linear-gradient(#0f766e,#c9a227);border-radius:99px}
 
@@ -109,13 +109,12 @@ input[type=range]{accent-color:#0f766e}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* === original demo design === */
-body{font-family:"Manrope",system-ui,sans-serif;background:#faf6ee;color:#12312e}
+body{font-family:"Inter","Noto Sans Gujarati",system-ui,sans-serif;background:#faf6ee;color:#12312e}
 .dark body{background:#0a1f1d;color:#eef6f1}
-h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
+h1,h2,h3,.serif{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif}
 .gold-i{font-style:italic;color:#c2913b}
 .logo{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;text-align:left;flex:none;white-space:nowrap;min-width:0}
-.logo-mark{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:20px;flex:none;background:linear-gradient(140deg,#0e7a6b,#0c4f47 60%,#08332e);box-shadow:0 10px 24px -10px rgba(12,63,56,.5)}
-.logo-text b{font-family:"Playfair Display",Georgia,serif;font-size:1.25rem;letter-spacing:.01em;display:block;line-height:1}
+.logo-text b{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif;font-size:1.25rem;letter-spacing:.01em;display:block;line-height:1}
 .logo-text b em{font-style:italic;color:#c2913b}
 .logo-text small{font-size:.6rem;font-weight:800;letter-spacing:.22em;color:#7b8f8a}
 @media(max-width:520px){.logo-text small{display:none}.logo-text b{font-size:1.05rem}}
@@ -127,7 +126,7 @@ h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
 .lead{color:#47635f;font-size:1.08rem;max-width:56ch}
 .dark .lead{color:#b9d2ca}
 .hero-proof{display:flex;gap:28px;flex-wrap:wrap;margin-top:38px}
-.hero-proof b{font-family:"Playfair Display",Georgia,serif;font-size:1.7rem;display:block;line-height:1.1}
+.hero-proof b{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif;font-size:1.7rem;display:block;line-height:1.1}
 .hero-proof span{font-size:.68rem;font-weight:800;letter-spacing:.12em;color:#7b8f8a}
 .hero-visual{position:relative;min-height:520px}
 @media(max-width:900px){.hero-visual{min-height:460px}}
@@ -144,7 +143,7 @@ h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
 .pill-good{background:#dcefe9;color:#0c4f47}.pill-warn{background:#f7ead0;color:#8a5d10}.pill-bad{background:#f9e3dc;color:#b03a2a}
 .marquee-wrap{overflow:hidden;border-block:1px solid rgba(18,77,70,.14);background:rgba(255,255,255,.55);backdrop-filter:blur(10px);padding:16px 0;margin-top:56px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .dark .marquee-wrap{background:rgba(20,48,45,.6)}
-.marquee-item{font-family:"Playfair Display",Georgia,serif;font-size:1.12rem;font-style:italic;color:#47635f;white-space:nowrap}
+.marquee-item{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif;font-size:1.12rem;font-style:italic;color:#47635f;white-space:nowrap}
 .dark .marquee-item{color:#b9d2ca}
 .block{padding:64px 0 10px}
 .sec-head{text-align:center;max-width:720px;margin:0 auto}
@@ -154,7 +153,7 @@ h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
 .feat p{opacity:.72;font-size:.95rem;margin-top:9px}
 .feat-go{display:inline-block;margin-top:16px;color:#c2913b;font-weight:800;font-size:.9rem}
 .step{padding:24px 26px}
-.step-num{font-family:"Playfair Display",Georgia,serif;font-size:2rem;font-weight:700;color:#c2913b;line-height:1;margin-bottom:8px}
+.step-num{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif;font-size:2rem;font-weight:700;color:#c2913b;line-height:1;margin-bottom:8px}
 .ba{position:relative;border-radius:24px;overflow:hidden;aspect-ratio:4/3;box-shadow:0 24px 60px -24px rgba(12,63,56,.45);border:1px solid rgba(18,77,70,.14);background:#f3ecdd;touch-action:none}
 .ba-layer{position:absolute;inset:0}
 .ba-layer img{width:100%;height:100%;object-fit:cover;object-position:center 18%}
@@ -170,7 +169,7 @@ h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
 .testi-viewport{overflow:hidden!important;padding:0!important}
 .testi-track{display:flex;transition:transform .7s cubic-bezier(.22,1,.36,1)}
 .testi{min-width:100%;padding:42px 30px;text-align:center}
-.testi blockquote{font-family:"Playfair Display",Georgia,serif;font-size:clamp(1.25rem,2.6vw,1.7rem);font-style:italic;line-height:1.45;margin:18px auto;max-width:34ch}
+.testi blockquote{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif;font-size:clamp(1.25rem,2.6vw,1.7rem);font-style:italic;line-height:1.45;margin:18px auto;max-width:34ch}
 .icon-btn{width:42px;height:42px;border-radius:50%;border:1px solid rgba(18,77,70,.2);background:rgba(255,255,255,.65);font-size:22px;font-weight:800;color:#0c4f47}
 .toggle-row{display:inline-flex;background:rgba(12,79,71,.1);border-radius:999px;padding:5px;gap:4px}
 .toggle-row button{padding:9px 20px;border-radius:999px;font-weight:800;background:transparent;border:0;color:inherit;white-space:nowrap}
@@ -178,8 +177,8 @@ h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
 .price-card{padding:34px 30px;display:flex;flex-direction:column}
 .price-card.hot{background:linear-gradient(165deg,#0e5a50,#08332e);color:#f2f7f2;transform:translateY(-12px)}
 @media(max-width:900px){.price-card.hot{transform:none}}
-.price{font-family:"Playfair Display",Georgia,serif;font-size:3rem;font-weight:700;line-height:1;margin:16px 0 4px}
-.price small{font-size:1rem;font-family:"Manrope",sans-serif;font-weight:700;opacity:.6}
+.price{font-family:"Sora","Inter","Noto Sans Gujarati",sans-serif;font-size:3rem;font-weight:700;line-height:1;margin:16px 0 4px}
+.price small{font-size:1rem;font-family:"Inter","Noto Sans Gujarati",sans-serif;font-weight:700;opacity:.6}
 .price-card ul{list-style:none;padding:0;margin:22px 0 28px;display:grid;gap:11px;flex:1}
 .price-card li{display:flex;gap:10px;align-items:flex-start;font-size:.95rem;opacity:.88}
 .bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:65;display:flex;gap:4px;padding:8px;border-radius:26px;background:rgba(10,31,29,.92);backdrop-filter:blur(16px);box-shadow:0 24px 50px -18px rgba(0,0,0,.55);width:min(560px,calc(100vw - 24px))}
@@ -189,3 +188,34 @@ h1,h2,h3,.serif{font-family:"Playfair Display",Georgia,serif}
 .fab{position:fixed;right:20px;bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:66;width:62px;height:62px;border-radius:50%;border:0;font-size:26px;color:#fdf6e3;background:linear-gradient(140deg,#0e7a6b,#0c4f47);box-shadow:0 24px 50px -16px rgba(12,63,56,.65);display:grid;place-items:center;transition:.3s}
 .fab:hover{transform:translateY(-4px) scale(1.05)}
 .fab-dot{position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:50%;background:#e3b65c;border:3px solid #faf6ee}
+
+
+/* === premium simple fonts + repaired header + designer logo === */
+:root{--font-head:"Sora","Inter","Noto Sans Gujarati",system-ui,sans-serif;--font-body:"Inter","Noto Sans Gujarati",system-ui,sans-serif}
+body{font-family:var(--font-body);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button,input,select,textarea{font-family:inherit}
+h1,h2,h3,.serif,.hero-h1,.sec-h2{font-family:var(--font-head);letter-spacing:-.028em}
+.hero-h1{font-weight:700;line-height:1.04}
+.sec-h2{font-weight:700;line-height:1.12}
+.gold-i{font-style:normal;font-weight:700;background:linear-gradient(100deg,#0f766e,#c2913b 85%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dark .gold-i{background:linear-gradient(100deg,#7dd8c8,#e7c65a);-webkit-background-clip:text;background-clip:text}
+.marquee-item,.testi blockquote{font-style:normal;font-weight:600;letter-spacing:-.01em}
+.hero-proof b,.step-num,.price{font-family:var(--font-head);font-weight:700;letter-spacing:-.03em}
+.btn,.btn-ghost,.pill,.bottom-nav button,.toggle-row button{font-weight:700;letter-spacing:-.01em}
+.site-header{position:sticky;top:0;z-index:40;height:68px;flex:none;background:rgba(255,248,236,.82);border-bottom:1px solid rgba(11,79,74,.12);box-shadow:0 10px 34px -22px rgba(11,79,74,.55);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.dark .site-header{background:rgba(10,31,29,.86);border-bottom-color:rgba(255,255,255,.10)}
+.header-inner{height:68px;max-width:72rem;margin:0 auto;padding:0 16px;display:flex;align-items:center;gap:12px}
+.header-actions{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none;height:44px}
+.icon-action{width:44px;height:44px;min-width:44px;max-height:44px;flex:0 0 44px;padding:0;display:grid;place-items:center;border-radius:999px;border:1.5px solid rgba(15,118,110,.32);background:rgba(255,255,255,.62);color:inherit;font-size:18px;line-height:1;cursor:pointer;transition:transform .2s,border-color .2s}
+.dark .icon-action{background:rgba(255,255,255,.06);border-color:rgba(231,198,90,.35)}
+.icon-action:hover{transform:translateY(-1px);border-color:var(--gold)}
+.hamburger{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.hamburger span{display:block;width:20px;height:2.5px;min-height:2.5px;flex:none;border-radius:999px;background:currentColor}
+.header-signup{height:44px;padding:0 22px;white-space:nowrap;display:inline-flex;align-items:center}
+.logo{gap:11px;height:52px}
+.logo-text{display:flex;flex-direction:column;justify-content:center;gap:3px}
+.logo-text b{font-family:var(--font-head);font-size:1.24rem;font-weight:700;letter-spacing:-.035em;line-height:1;display:block;white-space:nowrap}
+.logo-text small{font-family:var(--font-body);font-size:.58rem;font-weight:700;letter-spacing:.24em;color:#7b8f8a;line-height:1}
+.logo-ai{background:linear-gradient(100deg,#0f766e,#c9a227);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dark .logo-ai{background:linear-gradient(100deg,#5eead4,#e7c65a);-webkit-background-clip:text;background-clip:text}
+@media(max-width:520px){.site-header,.header-inner{height:64px}.header-inner{padding:0 12px;gap:8px}.logo{gap:9px}.logo svg{width:40px;height:40px}.logo-text b{font-size:1.08rem}.logo-text small{display:none}.header-actions{gap:8px}.header-signup{padding:0 18px}}

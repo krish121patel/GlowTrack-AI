@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { api } from "./api.js";
 import { heroImg, serumImg, authImg } from "./assets.js";
 
@@ -8,6 +8,27 @@ const VIEWS = [
   ["diet", "Diet & Lifestyle"], ["weather", "Weather / UV"], ["doctors", "Dermatologists"],
   ["chat", "AI Chatbot"], ["admin", "Admin"],
 ];
+
+function LogoMark({size=44}){
+  const uid=useId().replace(/[^a-zA-Z0-9]/g,"");
+  return(<svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="GlowTrack AI logo" style={{flex:"none",display:"block",filter:"drop-shadow(0 10px 18px rgba(11,79,74,.35))"}}>
+    <defs>
+      <linearGradient id={"lg"+uid} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#17a589"/><stop offset="52%" stopColor="#0b4f4a"/><stop offset="100%" stopColor="#c9a227"/>
+      </linearGradient>
+      <linearGradient id={"ld"+uid} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#ffffff"/><stop offset="100%" stopColor="#d9f2ea"/>
+      </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="60" height="60" rx="17" fill={"url(#lg"+uid+")"}/>
+    <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="16.25" fill="none" stroke="rgba(255,255,255,.45)" strokeWidth="1.5"/>
+    <ellipse cx="22" cy="13" rx="17" ry="8" fill="rgba(255,255,255,.20)"/>
+    <path d="M31 11c0 0-13.5 16.2-13.5 26.2a13.5 13.5 0 0 0 27 0C44.5 27.2 31 11 31 11z" fill={"url(#ld"+uid+")"}/>
+    <path d="M31 47.5c-5.8-5-6.4-12.2 0-18.6 6.4 6.4 5.8 13.6 0 18.6z" fill="#0b6b5f"/>
+    <path d="M31 45V31.5" stroke="#e7c65a" strokeWidth="2.2" strokeLinecap="round"/>
+    <circle cx="24.6" cy="36" r="2.6" fill="rgba(255,255,255,.9)"/>
+    <path d="M48.5 7.5l1.9 5.6 5.6 1.9-5.6 1.9-1.9 5.6-1.9-5.6-5.6-1.9 5.6-1.9z" fill="#f3d97b"/>
+  </svg>)}
 
 function Bar({ label, value, color = "bg-teal-600" }) {
   return (
@@ -248,19 +269,18 @@ export default function App() {
     <div className="min-h-screen text-[#17332f] dark:text-teal-50">
       <div className="ambient"><div className="blob" style={{width:420,height:420,background:"#e7c65a",top:-120,right:-80}}/><div className="blob" style={{width:380,height:380,background:"#15907f",top:"38%",left:-160,animationDelay:"-6s"}}/><div className="blob" style={{width:300,height:300,background:"#f4b7a5",bottom:-100,right:"22%",animationDelay:"-3s"}}/></div>
       <div className="grain"/><Travellers y={scrollY}/>
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#fff8ec]/75 dark:bg-[#0a1f1d]/80 border-b border-white/60 dark:border-white/10 shadow-[0_10px_40px_-20px_rgba(11,79,74,.5)]">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center gap-3">
-          <button className="logo" onClick={()=>go("home")}><span className="logo-mark">💧</span><span className="logo-text"><b>GLOW<em>TRACK</em> AI</b><small>SKIN INTELLIGENCE</small></span></button>
-          <div className="ml-auto flex items-center gap-2">
-            <button className="btn-ghost !px-3" onClick={() => setDark(!dark)}>{dark ? "☀️" : "🌙"}</button>
+      <header className="site-header">
+        <div className="header-inner">
+          <button className="logo" onClick={()=>go("home")} aria-label="GlowTrack AI home"><LogoMark size={44}/><span className="logo-text"><b>GlowTrack <span className="logo-ai">AI</span></b><small>SKIN INTELLIGENCE</small></span></button>
+          <div className="header-actions">
+            <button className="icon-action" aria-label={dark?"Switch to light mode":"Switch to dark mode"} onClick={() => setDark(!dark)}>{dark ? "☀️" : "🌙"}</button>
             {user ? <><span className="hidden sm:inline text-sm font-semibold">{user.name}</span>
-              <button aria-label="Open menu" className="btn-ghost !px-3.5 !py-2.5 flex flex-col gap-[5px] items-center justify-center" onClick={() => setMenuOpen(true)}>
-                <span className="block w-5 h-[2.5px] rounded bg-current"/><span className="block w-5 h-[2.5px] rounded bg-current"/><span className="block w-5 h-[2.5px] rounded bg-current"/>
+              <button aria-label="Open menu" aria-expanded={menuOpen} className="icon-action hamburger" onClick={() => setMenuOpen(true)}>
+                <span/><span/><span/>
               </button></>
-              : <button className="btn whitespace-nowrap !px-5" onClick={() => go("signup")}>Sign up</button>}
+              : <button className="btn header-signup" onClick={() => go("signup")}>Sign up</button>}
           </div>
         </div>
-
       </header>
 
       {user && menuOpen && (
@@ -268,8 +288,8 @@ export default function App() {
           <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={() => setMenuOpen(false)} />
           <aside className="absolute right-0 top-0 h-full w-[300px] max-w-[85vw] p-5 overflow-y-auto shadow-2xl bubble-in" style={{background:"linear-gradient(170deg,#fff8ec,#f3e8cf)"}}>
             <div className="flex items-center justify-between">
-              <div><div className="font-black text-lg text-[#17332f]">{user.name}</div><div className="text-xs text-slate-500">{user.email}</div></div>
-              <button aria-label="Close menu" className="btn-ghost !px-3" onClick={() => setMenuOpen(false)}>✕</button>
+              <div className="flex items-center gap-3"><LogoMark size={40}/><div><div className="font-black text-lg text-[#17332f]">{user.name}</div><div className="text-xs text-slate-500">{user.email}</div></div></div>
+              <button aria-label="Close menu" className="icon-action" onClick={() => setMenuOpen(false)}>✕</button>
             </div>
             <nav className="mt-6 space-y-2">
               {VIEWS.filter(([k]) => k !== "admin" || user.role === "admin").map(([key, label]) => (
@@ -285,7 +305,7 @@ export default function App() {
           <div className="text-center text-white px-6">
             <div className="relative mx-auto w-28 h-28 grid place-items-center">
               <div className="absolute inset-0 rounded-full border-4 border-white/15 border-t-[#e7c65a] spin-slow" style={{animationDuration:"1.1s"}}/>
-              <div className="drop floaty" style={{width:40,height:52}}/>
+              <div className="floaty"><LogoMark size={62}/></div>
             </div>
             <div className="serif text-3xl font-black mt-6">Preparing your glow…</div>
             <p className="opacity-75 mt-2 text-sm">Loading your account, score and routine</p>
@@ -296,7 +316,7 @@ export default function App() {
       {error && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-red-100 text-red-800 rounded-xl px-4 py-3 font-medium">{error} — is the backend running on port 5000?</div></div>}
       {notice && <div className="max-w-6xl mx-auto px-4 mt-4"><div className="bg-teal-100 text-teal-900 rounded-xl px-4 py-3 font-medium">{notice}</div></div>}
 
-      <main className="max-w-6xl mx-auto px-4 py-8 relative" style={user?{paddingBottom:120}:undefined}>
+      <main className="max-w-6xl mx-auto px-4 py-8 relative" style={user?{paddingBottom:160}:undefined}>
         {view === "home" && (
           <div>
             <section className="hero-grid" onMouseMove={(e)=>{const r=e.currentTarget.getBoundingClientRect();setMouse({x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.5})}}>
@@ -431,7 +451,7 @@ export default function App() {
         {(view === "login" || view === "signup") && !user && (
           <div className="max-w-md mx-auto pt-4 md:pt-10">
             <div className="text-center mb-6">
-              <img src={authImg} alt="" className="w-full h-40 object-cover rounded-[24px] mb-5 shadow-lg"/>
+              <img src={authImg} alt="" className="w-full h-40 object-cover rounded-[24px] shadow-lg"/><div className="flex justify-center -mt-8 relative z-10"><LogoMark size={64}/></div>
               <h2 className="serif text-4xl font-black mt-2">{view === "signup" ? "Create your account" : "Welcome back"}</h2>
               <p className="opacity-65 mt-2">{view === "signup" ? "Start tracking your glow in one minute." : "Login to see your score, routine and progress."}</p>
             </div>
@@ -704,8 +724,8 @@ export default function App() {
             <button key={k} onClick={()=>go(k)} className={view===k?"active":""}><span className="bn-ic">{ic}</span>{l}</button>))}
         </nav>
       </>}
-      <footer className="relative mt-10 py-10 text-center text-sm opacity-80" style={{background:"linear-gradient(160deg,rgba(11,79,74,.12),rgba(201,162,39,.14))"}}>
-        © 2026 GlowTrack AI. All rights reserved.
+      <footer className="relative mt-10 pt-10 text-center text-sm opacity-90" style={{background:"linear-gradient(160deg,rgba(11,79,74,.12),rgba(201,162,39,.14))",paddingBottom:user?150:40}}>
+        <div className="flex flex-col items-center gap-2"><LogoMark size={38}/><div className="font-bold">GlowTrack <span className="logo-ai">AI</span></div><div>© 2026 GlowTrack AI. All rights reserved.</div></div>
         <div className="text-xs mt-1">Cosmetic guidance only, not medical diagnosis.</div>
       </footer>
     </div>
